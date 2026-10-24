@@ -10,6 +10,7 @@ interface Producto {
   stock: number;
   categoria: "internet" | "camaras" | "ambos";
   habilitado: boolean;
+  sin_taxas: boolean;
 }
 
 type CategoriaServicio = "internet" | "camaras";
@@ -64,9 +65,9 @@ export default function Cotizador({
 
   const roundUp = (num: number) => Math.ceil(num * 100) / 100;
 
-  const calculate = (price: number, cantidad: number) => {
+  const calculate = (price: number, cantidad: number, sinTaxas = false) => {
     const total = roundUp(price * cantidad);
-    const taxas = roundUp(total * 0.0825);
+    const taxas = sinTaxas ? 0 : roundUp(total * 0.0825);
     const totalTazas = roundUp(total + taxas);
     const precioFinalTazas = roundUp(totalTazas + totalTazas * 0.4);
 
@@ -76,7 +77,7 @@ export default function Cotizador({
     };
   };
 
-  const handleChange = (id: number, price: number, cantidad: number) => {
+  const handleChange = (id: number, price: number, cantidad: number, sinTaxas: boolean) => {
     if (bloqueada) return;
 
     let safeCantidad = Number.isNaN(cantidad) ? 0 : cantidad;
@@ -87,7 +88,7 @@ export default function Cotizador({
       return;
     }
 
-    const result = calculate(price, safeCantidad);
+    const result = calculate(price, safeCantidad, sinTaxas);
 
     setRows((prev) => ({
       ...prev,
@@ -296,7 +297,11 @@ useEffect(() => {
       if (producto.producto_id === null) return;
       const cantidad = Number(producto.cantidad) || 0;
       const productoActual = data.find((item) => item.id === producto.producto_id);
-      const calculo = calculate(Number(productoActual?.precio) || 0, cantidad);
+      const calculo = calculate(
+        Number(productoActual?.precio) || 0,
+        cantidad,
+        Boolean(productoActual?.sin_taxas),
+      );
       rowsVersion[producto.producto_id] = {
         cantidad,
         costo: calculo.costo,
@@ -560,7 +565,8 @@ useEffect(() => {
                               handleChange(
                                 item.id,
                                 item.precio,
-                                e.target.valueAsNumber
+                                e.target.valueAsNumber,
+                                item.sin_taxas,
                               )
                             }
                           />
@@ -568,6 +574,11 @@ useEffect(() => {
 
                         <td className="px-4 py-3 font-medium text-[var(--text-2)]">
                           ${row?.costo || "0.00"}
+                          {item.sin_taxas && (
+                            <span className="ml-2 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                              Sin taxas
+                            </span>
+                          )}
                         </td>
 
                         <td className="px-4 py-3">
