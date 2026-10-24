@@ -2,7 +2,7 @@ from flask import Flask, jsonify, send_file, send_from_directory
 from flask_mysqldb import MySQL
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, get_jwt, get_jwt_identity, jwt_required
-import io, os, re, json, html
+import io, os, re, json, html, unicodedata
 from flask_cors import CORS
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -18,6 +18,23 @@ from tareas_programadas import normalizar_rango as normalizar_rango_tareas
 from tareas_programadas import obtener_ocurrencias as obtener_ocurrencias_tareas
 from tareas_programadas_routes import registrar_rutas as registrar_rutas_tareas_programadas
 from facturacion_routes import registrar_rutas as registrar_rutas_facturacion
+
+
+PRODUCTOS_SIN_TAXAS = {
+    "dia de trabajo",
+    "dia de trabajo c/ayudante",
+    "dia de trabajo con ayudante",
+    "distancia",
+    "mano de obra",
+}
+
+
+def es_producto_sin_taxas(descripcion):
+    texto = unicodedata.normalize("NFKD", str(descripcion or ""))
+    texto = "".join(caracter for caracter in texto if not unicodedata.combining(caracter))
+    texto = re.sub(r"\s+", " ", texto.casefold()).strip()
+    texto = re.sub(r"\s*/\s*", "/", texto)
+    return texto in PRODUCTOS_SIN_TAXAS
 
 load_dotenv()
 
@@ -1257,6 +1274,7 @@ def get_productos():
             "stock": producto["stock"],
             "categoria": (producto.get("categoria") or "ambos").strip().lower(),
             "habilitado": bool(producto.get("habilitado", 1)),
+            "sin_taxas": es_producto_sin_taxas(producto["descrip"]),
         }
         for producto in query_productos
     ]
@@ -1651,7 +1669,8 @@ def generar_pdf_cotizacion(id_hoja):
                 cant = int(item.get("cantidad") or 0)
                 precio_venta = float(item.get("precio_final") or 0)
                 total_base = round(precio_base_unit * cant, 2)
-                taxas = round(total_base * 0.0825, 2)
+                sin_taxas = es_producto_sin_taxas(item.get("nombre"))
+                taxas = 0.0 if sin_taxas else round(total_base * 0.0825, 2)
                 costo = round(total_base + taxas, 2)
                 total_base_acum += total_base
                 total_taxas_acum += taxas
@@ -1660,7 +1679,11 @@ def generar_pdf_cotizacion(id_hoja):
                     Paragraph(html.escape(str(item.get("nombre") or "Articulo")), estilos["Normal"]),
                     Paragraph(str(cant), estilos["Centro"]),
                     Paragraph(moneda_pdf(total_base), estilos["Derecha"]),
-                    Paragraph(moneda_pdf(taxas), estilos["Derecha"]),
+                    Paragraph(
+                        f"{moneda_pdf(taxas)}<br/><font size='6'>Sin taxas</font>"
+                        if sin_taxas else moneda_pdf(taxas),
+                        estilos["Derecha"],
+                    ),
                     Paragraph(moneda_pdf(costo), estilos["Derecha"]),
                     Paragraph(moneda_pdf(precio_venta), estilos["Derecha"]),
                 ])
@@ -1734,16 +1757,22 @@ def generar_pdf_cotizacion(id_hoja):
             tabla_emp.setStyle(TableStyle(estilos_tabla))
             contenido.append(tabla_emp)
         else:
-            # --- PDF CLIENTE: lista de articulos con cantidad ---
-            col_w_cli = [140 * mm, 30 * mm]
+            # --- PDF CLIENTE: lista de articulos con cantidad y precio cobrado ---
+            col_w_cli = [105 * mm, 20 * mm, 45 * mm]
             filas = [[
                 Paragraph("<b>ARTICULOS INCLUIDOS</b>", estilos["TextoBlanco"]),
                 Paragraph("<b>CANT.</b>", estilos["TextoBlancoCentro"]),
+                Paragraph("<b>PRECIO</b>", estilos["TextoBlancoDerecha"]),
             ]]
             for item in productos:
+                sin_taxas = es_producto_sin_taxas(item.get("nombre"))
+                nombre = html.escape(str(item.get("nombre") or "Articulo"))
+                if sin_taxas:
+                    nombre += "<br/><font size='7' color='#15803d'>Sin taxas</font>"
                 filas.append([
-                    Paragraph(html.escape(str(item.get("nombre") or "Articulo")), estilos["Normal"]),
+                    Paragraph(nombre, estilos["Normal"]),
                     Paragraph(str(int(item.get("cantidad") or 0)), estilos["Centro"]),
+                    Paragraph(moneda_pdf(item.get("precio_final")), estilos["Derecha"]),
                 ])
             tabla_productos = Table(filas, colWidths=col_w_cli)
             tabla_productos.setStyle(TableStyle([
@@ -1752,6 +1781,7 @@ def generar_pdf_cotizacion(id_hoja):
                 ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#e4e4e7")),
                 ("PADDING", (0, 0), (-1, -1), 8),
                 ("ALIGN", (1, 0), (1, -1), "CENTER"),
+                ("ALIGN", (2, 0), (2, -1), "RIGHT"),
             ]))
             contenido.extend([tabla_productos, Spacer(1, 7 * mm)])
 
