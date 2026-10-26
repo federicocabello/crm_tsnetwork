@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EstadoCita } from "../types/configuracion";
 import { CirclePlus, Pencil } from 'lucide-react';
 import { darkenColor } from "../utils/colores";
+import { getToken } from "../lib/api";
 
 type Props = {
   citasEstados: EstadoCita[];
@@ -18,7 +19,10 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/nuevo-estado`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ estado }),
       });
 
@@ -51,7 +55,10 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/nuevo-color-estado`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ idestado: idestado, color: newColor }),
       });
 
@@ -75,7 +82,10 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/nuevo-nombre-estado`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ idestado, estado }),
       });
 

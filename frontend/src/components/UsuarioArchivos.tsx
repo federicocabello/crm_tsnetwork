@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { X, Upload, Trash2, FileText, Download } from "lucide-react";
+import { getToken } from "../lib/api";
 
 interface UsuarioArchivosProps {
   usuarioId: number;
@@ -23,7 +24,9 @@ export default function UsuarioArchivos({ usuarioId, usuarioNombre, onClose }: U
   const fetchArchivos = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${usuarioId}/archivos`);
+      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${usuarioId}/archivos`, {
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
+      });
       if (res.ok) {
         const data = await res.json();
         setArchivos(data);
@@ -52,6 +55,7 @@ export default function UsuarioArchivos({ usuarioId, usuarioNombre, onClose }: U
     try {
       const res = await fetch(`${API_URL}/api/configuracion/usuarios/${usuarioId}/archivos`, {
         method: "POST",
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
         body: formData,
       });
 
@@ -75,6 +79,7 @@ export default function UsuarioArchivos({ usuarioId, usuarioNombre, onClose }: U
     try {
       const res = await fetch(`${API_URL}/api/configuracion/usuarios/archivos/${archivoId}`, {
         method: "DELETE",
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
 
       if (res.ok) {

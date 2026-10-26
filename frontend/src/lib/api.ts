@@ -1,4 +1,4 @@
-const TOKEN_KEY = "B!1w6NAt1T^%kvhUI*S^rC";
+const TOKEN_KEY = "tsnetwork_access_token";
 
 // =======================
 // Token helpers
@@ -20,10 +20,14 @@ export function clearToken() {
 // =======================
 export class ApiError extends Error {
   status: number;
-  payload: any;
+  payload: unknown;
 
-  constructor(status: number, payload: any) {
-    super(payload?.error || `HTTP ${status}`);
+  constructor(status: number, payload: unknown) {
+    const message =
+      typeof payload === "object" && payload !== null && "error" in payload
+        ? String((payload as { error: unknown }).error)
+        : `HTTP ${status}`;
+    super(message);
     this.status = status;
     this.payload = payload;
   }
@@ -51,7 +55,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   });
 
   const text = await res.text().catch(() => "");
-  let payload: any = null;
+  let payload: unknown = null;
 
   try {
     payload = text ? JSON.parse(text) : null;
