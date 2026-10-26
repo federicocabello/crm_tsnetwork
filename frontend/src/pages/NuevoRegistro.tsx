@@ -9,7 +9,7 @@ import FormularioCamarasTieneClienteExistente from "../pages/FormularioCamarasEx
 import { NotebookTabs, Cctv, Globe, Save, Pencil, X, SquarePlus, Trash2, FileVideoCamera, Video, MessageSquareCode, Layers, Search, ChevronDown } from 'lucide-react';
 
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
-import { getToken } from "../lib/api";
+import { api } from "../lib/api";
 import {
   SortableContext,
   verticalListSortingStrategy,
@@ -17,7 +17,6 @@ import {
 } from "@dnd-kit/sortable";
 
 export default function NuevoRegistro() {
-  const API_URL = import.meta.env.VITE_API_BASE_URL || "";
   const [loading, setLoading] = useState<boolean>(true);
   const { user } = useAuth();
   const [selectedOption, setSelectedOption] = useState<"camaras" | "internet">("camaras");
@@ -50,24 +49,14 @@ export default function NuevoRegistro() {
   const filtrarSpeech = async (filtro: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/nuevo-registro/speech`, {
+      const data = await api<Speech[]>("/api/nuevo-registro/speech", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken() || ""}`,
-        },
         body: JSON.stringify({ filtro }),
       });
-
-      if (res.ok) {
-        const data: Speech[] = await res.json();
-        const orderedData = data.sort((a, b) => a.orden - b.orden);
-        setSpeechItems(orderedData);
-        setExpandedSpeechId(orderedData[0]?.id ?? null);
-        setGuiaSearch("");
-      } else {
-        console.error("Error al filtrar speech. Código:", res.status);
-      }
+      const orderedData = data.sort((a, b) => a.orden - b.orden);
+      setSpeechItems(orderedData);
+      setExpandedSpeechId(orderedData[0]?.id ?? null);
+      setGuiaSearch("");
     } catch (err) {
       console.error("Error de conexión con el backend:", err);
     } finally {
@@ -184,19 +173,10 @@ export default function NuevoRegistro() {
         deletedSpeech,
       };
 
-      const res = await fetch(`${API_URL}/api/nuevo-registro/speech/sync`, {
+      await api<void>("/api/nuevo-registro/speech/sync", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken() || ""}`,
-        },
         body: JSON.stringify(payload),
       });
-
-      if (!res.ok) {
-        console.error("Error guardando:", res.status);
-        return;
-      }
 
       filtrarSpeech(selectedOption);
       iniciarLayout();
