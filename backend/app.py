@@ -2,10 +2,11 @@ from flask import Flask, jsonify, send_file, send_from_directory
 from flask_mysqldb import MySQL
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, get_jwt, get_jwt_identity, jwt_required
-import io, os, re, json, html, unicodedata
+import io, os, re, json, html, unicodedata, secrets
 from flask_cors import CORS
 from datetime import datetime
 from email.utils import parsedate_to_datetime
+from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER
@@ -61,7 +62,10 @@ app.config["MYSQL_DB"] = os.getenv("DB_NAME")
 app.config["MYSQL_PORT"] = int(os.getenv("DB_PORT", 3306))
 app.config["MYSQL_UNIX_SOCKET"] = None
 app.config["MYSQL_CURSORCLASS"] = "DictCursor"
-app.config["JWT_SECRET_KEY"] = "B!1w6NAt1T^%kvhUI*S^rC"
+JWT_SECRET_KEY = (os.getenv("JWT_SECRET_KEY") or "").strip()
+if not JWT_SECRET_KEY:
+    raise RuntimeError("JWT_SECRET_KEY debe estar configurado en el entorno")
+app.config["JWT_SECRET_KEY"] = JWT_SECRET_KEY
 app.config["JWT_VERIFY_SUB"] = False
 jwt = JWTManager(app)
 
@@ -118,6 +122,62 @@ def normalizar_fecha_mysql(valor):
 from flask import jsonify, request
 from flask_jwt_extended import create_access_token
 
+ROLES_ADMINISTRACION = {"administrador", "superadmin"}
+PREFIJOS_PASSWORD_HASH = ("scrypt:", "pbkdf2:")
+
+
+def password_esta_hasheado(valor):
+    texto = str(valor or "")
+    return texto.startswith(PREFIJOS_PASSWORD_HASH) and texto.count("$") == 2
+
+
+def verificar_password_guardado(password_guardado, password_recibido):
+    guardado = str(password_guardado or "")
+    recibido = str(password_recibido or "")
+    if password_esta_hasheado(guardado):
+        try:
+            return check_password_hash(guardado, recibido), False
+        except (TypeError, ValueError):
+            return False, False
+    return secrets.compare_digest(guardado, recibido), True
+
+
+def obtener_usuario_actual():
+    try:
+        usuario_id = int(get_jwt_identity())
+    except (TypeError, ValueError):
+        return None
+
+    cursor = mysql.connection.cursor()
+    try:
+        cursor.execute(
+            "SELECT id, rol, habilitado FROM auth WHERE id = %s LIMIT 1",
+            (usuario_id,),
+        )
+        usuario = cursor.fetchone()
+        if not usuario or not bool(usuario.get("habilitado")):
+            return None
+        usuario["rol"] = str(usuario.get("rol") or "").strip().lower()
+        return usuario
+    finally:
+        cursor.close()
+
+
+def usuario_actual_es_admin():
+    usuario = obtener_usuario_actual()
+    return bool(usuario and usuario["rol"] in ROLES_ADMINISTRACION)
+
+
+def usuario_actual_puede_acceder(usuario_id):
+    usuario = obtener_usuario_actual()
+    return bool(
+        usuario
+        and (
+            int(usuario["id"]) == int(usuario_id)
+            or usuario["rol"] in ROLES_ADMINISTRACION
+        )
+    )
+
 @app.route("/api/me", methods=["GET", "OPTIONS"])
 @jwt_required()
 def me():
@@ -133,9 +193,12 @@ def me():
         return jsonify({"msg": "No autorizado"}), 401  # Si el token es inválido
 
 @app.get("/api/usuarios")
+@jwt_required()
 def get_usuarios():
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT * FROM auth ORDER BY fullname;")
+    cursor.execute(
+        "SELECT id, `user`, fullname, rol, habilitado FROM auth ORDER BY fullname"
+    )
     usuarios = cursor.fetchall()
     cursor.close()
     return jsonify(usuarios), 200
@@ -157,16 +220,29 @@ def login():
         LIMIT 1
     """, (username,))
     row = cur.fetchone()
-    cur.close()
-
     if not row:
+        cur.close()
         return jsonify({"error": "Usuario o contraseña incorrectos"}), 401
 
     if not bool(row.get("habilitado")):
+        cur.close()
         return jsonify({"error": "Usuario deshabilitado"}), 403
 
-    if password != (row.get("password") or ""):
+    password_valido, migrar_password = verificar_password_guardado(
+        row.get("password"),
+        password,
+    )
+    if not password_valido:
+        cur.close()
         return jsonify({"error": "Usuario o contraseña incorrectos"}), 401
+
+    if migrar_password:
+        cur.execute(
+            "UPDATE auth SET `password` = %s WHERE id = %s",
+            (generate_password_hash(password), row["id"]),
+        )
+        mysql.connection.commit()
+    cur.close()
 
     user_payload = {
         "id": row["id"],
@@ -183,9 +259,12 @@ def login():
     return jsonify({"access_token": token, "user": user_payload})
 
 @app.get("/api/configuracion")
+@jwt_required()
 def configuracion():
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT * FROM auth ORDER BY id DESC;")
+    cursor.execute(
+        "SELECT id, `user`, fullname, rol, habilitado FROM auth ORDER BY id DESC"
+    )
     usuarios = cursor.fetchall()
     cursor.execute("SELECT * FROM citas_estados ORDER BY estado;")
     citas_estados = cursor.fetchall()
@@ -209,31 +288,50 @@ def generar_username(fullname: str) -> str:
     return nombre[0] + apellidos
 
 @app.post("/api/configuracion/nuevo-usuario")
+@jwt_required()
 def configuracion_nuevo_usuario():
     data = request.get_json(silent=True) or {}
-    fullname = data.get("fullname").strip().upper()
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
+    fullname = (data.get("fullname") or "").strip().upper()
+    if not fullname:
+        return jsonify({"error": "Nombre requerido"}), 400
     username = generar_username(fullname)
+    password_temporal = secrets.token_urlsafe(12)
     cursor = mysql.connection.cursor()
-    cursor.execute("INSERT INTO auth (`user`, `password`, fullname, rol, habilitado) VALUES (%s, %s, %s, %s, %s)", (username, "ts7985", fullname, "invitado", 1))
+    cursor.execute("INSERT INTO auth (`user`, `password`, fullname, rol, habilitado) VALUES (%s, %s, %s, %s, %s)", (username, generate_password_hash(password_temporal), fullname, "invitado", 1))
     mysql.connection.commit()
     cursor.close()
-    msg = f"Usuario creado con éxito.\n\nUsuario: {username}\nContraseña: ts7985\nEl usuario creado por primera vez tiene el rol de invitado, por lo que no tiene permisos para acceder a ninguna sección del sistema. Para otorgarle permisos, es necesario editar el usuario y asignarle el rol correspondiente."
+    msg = f"Usuario creado con éxito.\n\nUsuario: {username}\nContraseña temporal: {password_temporal}\nGuarda esta contraseña ahora; no volverá a mostrarse. El usuario se creó con rol de invitado."
     return jsonify({"msg": msg}), 201
 
 @app.post("/api/configuracion/gestion-de-usuarios")
+@jwt_required()
 def configuracion_gestion_de_usuarios():
     acciones = ["user", "password", "fullname", "rol", "habilitado"]
     data = request.get_json(silent=True) or {}
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
 
     accion = data.get("accion")
     nuevo = data.get("nuevo")
     ident = data.get("ident")
+    if not isinstance(accion, int) or accion < 0 or accion >= len(acciones):
+        return jsonify({"error": "Acción inválida"}), 400
+    if not ident or nuevo is None or str(nuevo).strip() == "":
+        return jsonify({"error": "Faltan datos"}), 400
 
     if acciones[accion] == "habilitado":
         if nuevo == "true":
             nuevo = 1
         else:           
             nuevo = 0
+    elif acciones[accion] == "password":
+        nuevo = generate_password_hash(str(nuevo))
+    elif acciones[accion] == "rol":
+        nuevo = str(nuevo).strip().lower()
+        if nuevo not in {"invitado", "usuario", "moderador", "administrador", "superadmin", "tecnico"}:
+            return jsonify({"error": "Rol inválido"}), 400
 
     cursor = mysql.connection.cursor()
     cursor.execute(
@@ -322,7 +420,10 @@ def reclutamiento_postulaciones():
         cursor.close()
 
 @app.post("/api/reclutamiento/postulaciones/<int:postulacion_id>/evaluar")
+@jwt_required()
 def reclutamiento_evaluar_postulacion(postulacion_id):
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
     data = request.get_json(silent=True) or {}
     estado = (data.get("estado") or "").strip()
     comentarios = (data.get("comentarios") or "").strip()
@@ -355,7 +456,7 @@ def reclutamiento_evaluar_postulacion(postulacion_id):
                 INSERT INTO auth (`user`, `password`, fullname, rol, habilitado)
                 VALUES (%s, %s, %s, 'tecnico', 1)
                 """,
-                (username, password, postulacion.get("nombre")),
+                (username, generate_password_hash(password), postulacion.get("nombre")),
             )
             tecnico_usuario_id = cursor.lastrowid
 
@@ -425,7 +526,10 @@ def tecnico_marcar_video_visto():
         cursor.close()
 
 @app.get("/api/configuracion/usuarios/<int:usuario_id>/archivos")
+@jwt_required()
 def get_usuario_archivos(usuario_id):
+    if not usuario_actual_puede_acceder(usuario_id):
+        return jsonify({"error": "No autorizado"}), 403
     cursor = mysql.connection.cursor()
     cursor.execute("SELECT * FROM usuarios_archivos WHERE usuario = %s", (usuario_id,))
     archivos = cursor.fetchall()
@@ -433,7 +537,10 @@ def get_usuario_archivos(usuario_id):
     return jsonify(archivos), 200
 
 @app.post("/api/configuracion/usuarios/<int:usuario_id>/archivos")
+@jwt_required()
 def upload_usuario_archivo(usuario_id):
+    if not usuario_actual_puede_acceder(usuario_id):
+        return jsonify({"error": "No autorizado"}), 403
     if "archivo" not in request.files:
         return jsonify({"msg": "No se encontró archivo"}), 400
     
@@ -459,10 +566,15 @@ def upload_usuario_archivo(usuario_id):
     return jsonify({"msg": "Archivo subido correctamente"}), 201
 
 @app.delete("/api/configuracion/usuarios/archivos/<int:archivo_id>")
+@jwt_required()
 def delete_usuario_archivo(archivo_id):
     cursor = mysql.connection.cursor()
-    cursor.execute("SELECT directorio FROM usuarios_archivos WHERE id = %s", (archivo_id,))
+    cursor.execute("SELECT usuario, directorio FROM usuarios_archivos WHERE id = %s", (archivo_id,))
     row = cursor.fetchone()
+
+    if row and not usuario_actual_puede_acceder(row["usuario"]):
+        cursor.close()
+        return jsonify({"error": "No autorizado"}), 403
     
     if row:
         directorio = row["directorio"]
@@ -1128,7 +1240,10 @@ def nuevo_registro_camaras_tiene_existente():
     return jsonify({"status": "ok"})
 
 @app.post("/api/configuracion/nuevo-estado")
+@jwt_required()
 def configuracion_nuevo_estado():
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
     data = request.get_json(silent=True) or {}
     cursor = mysql.connection.cursor()
     cursor.execute("INSERT INTO citas_estados (estado, color) VALUES (%s, '#383838')", (data.get("estado").strip().upper(),))
@@ -1137,7 +1252,10 @@ def configuracion_nuevo_estado():
     return jsonify({"msg": "Estado de cita creado con éxito."}), 201
 
 @app.post("/api/configuracion/nuevo-color-estado")
+@jwt_required()
 def configuracion_nuevo_color_estado():
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
     data = request.get_json(silent=True) or {}
     cursor = mysql.connection.cursor()
     cursor.execute("UPDATE citas_estados SET color = %s WHERE id = %s", (data.get("color"), data.get("idestado")))
@@ -1146,7 +1264,10 @@ def configuracion_nuevo_color_estado():
     return jsonify({"msg": "Color actualizado con éxito."}), 201
 
 @app.post("/api/configuracion/nuevo-nombre-estado")
+@jwt_required()
 def configuracion_nuevo_nombre_estado():
+    if not usuario_actual_es_admin():
+        return jsonify({"error": "No autorizado"}), 403
     data = request.get_json(silent=True) or {}
     estado = (data.get("estado") or "").strip().upper()
     idestado = data.get("idestado")
@@ -3765,7 +3886,7 @@ def evaluar_postulacion(id):
             # Crear usuario técnico
             cursor.execute(
                 "INSERT INTO auth (`user`, `password`, fullname, rol, habilitado) VALUES (%s, %s, %s, 'tecnico', 1)",
-                (username, password, post["nombre"])
+                (username, generate_password_hash(password), post["nombre"])
             )
             tecnico_usuario_id = cursor.lastrowid
 

@@ -7,6 +7,7 @@ import Cotizador from "./Cotizador";
 import "react-datepicker/dist/react-datepicker.css";
 import { useNavigate } from "react-router-dom";
 import { agendaDayClassName, dateKeyToDate, formatDateKey, isSelectableAgendaDate, isSundayKey } from "../utils/agendaFechas";
+import { getToken } from "../lib/api";
 
 type FormularioCamarasDesdeCeroProps = {
   tipoRegistro?: "camaras" | "internet";
@@ -96,7 +97,10 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
       try {
         const res = await fetch(`${API_URL}/api/usuarios`, {
           method: "GET",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${getToken() || ""}`,
+          },
         });
         if (res.ok) {
           const data: Usuarios[] = await res.json();
@@ -109,7 +113,9 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
     
     const cargarEstados = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/configuracion`);
+        const res = await fetch(`${API_URL}/api/configuracion`, {
+          headers: { Authorization: `Bearer ${getToken() || ""}` },
+        });
         if (res.ok) {
           const data = await res.json();
           setCitasEstados(data.citas_estados || []);

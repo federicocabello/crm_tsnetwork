@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { CheckCircle, FileText, Upload, Download, Trash2, Award, Calendar, RotateCcw, Home } from "lucide-react";
+import { getToken } from "../lib/api";
 
 interface Archivo {
   id: number;
@@ -79,7 +80,7 @@ export default function PerfilTecnico() {
 
   const fetchVideosVistos = async () => {
     try {
-      const token = localStorage.getItem("B!1w6NAt1T^%kvhUI*S^rC");
+      const token = getToken();
       const res = await fetch(`${API_URL}/api/tecnico/videos-vistos`, {
         headers: {
           "Authorization": `Bearer ${token}`
@@ -105,7 +106,9 @@ export default function PerfilTecnico() {
     if (!user?.id) return;
     setLoadingArchivos(true);
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`);
+      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
+      });
       if (res.ok) {
         const data = await res.json();
         setArchivos(data);
@@ -121,7 +124,7 @@ export default function PerfilTecnico() {
     if (videosVistos.includes(videoId)) return;
 
     try {
-      const token = localStorage.getItem("B!1w6NAt1T^%kvhUI*S^rC");
+      const token = getToken();
       const res = await fetch(`${API_URL}/api/tecnico/marcar-video-visto`, {
         method: "POST",
         headers: {
@@ -164,6 +167,7 @@ export default function PerfilTecnico() {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
         method: "POST",
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
         body: formData,
       });
 
@@ -187,6 +191,7 @@ export default function PerfilTecnico() {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/usuarios/archivos/${archivoId}`, {
         method: "DELETE",
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
 
       if (res.ok) {

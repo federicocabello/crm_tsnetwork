@@ -17,7 +17,6 @@ export type LoginResponse = {
 export type Usuarios = {
   id: string;
   user: string;
-  password: string;
   fullname: string;
   rol: Role;
   habilitado: boolean;

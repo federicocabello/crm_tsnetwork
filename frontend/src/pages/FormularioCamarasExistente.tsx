@@ -7,6 +7,7 @@ import Cotizador from "./Cotizador";
 import "react-datepicker/dist/react-datepicker.css";
 import { useNavigate } from "react-router-dom";
 import { agendaDayClassName, dateKeyToDate, formatDateKey, isSelectableAgendaDate, isSundayKey } from "../utils/agendaFechas";
+import { getToken } from "../lib/api";
 
 type Cliente = {
   id: number;
@@ -62,7 +63,9 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
 
   const cargarEstados = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/configuracion`);
+      const res = await fetch(`${API_URL}/api/configuracion`, {
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
+      });
       if (res.ok) {
         const data = await res.json();
         setCitasEstados(data.citas_estados || []);
@@ -182,7 +185,10 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
         try {
           const res = await fetch(`${API_URL}/api/usuarios`, {
             method: "GET",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${getToken() || ""}`,
+            },
           });
           if (res.ok) {
             const data: Usuarios[] = await res.json();

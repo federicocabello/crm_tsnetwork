@@ -22,6 +22,7 @@ import ConfiguracionCitas from "./ConfiguracionCitas";
 import ConfiguracionPagos from "./ConfiguracionPagos";
 import UsuarioArchivos from "../components/UsuarioArchivos";
 import type { EstadoCita } from "../types/configuracion";
+import { getToken } from "../lib/api";
 
 type VentanaConfiguracion = "usuarios" | "reclutamiento" | "citas" | "pagos";
 
@@ -129,7 +130,7 @@ export default function Users() {
   const fetchPostulaciones = async () => {
     setCargandoPostulaciones(true);
     try {
-      const token = localStorage.getItem("B!1w6NAt1T^%kvhUI*S^rC");
+      const token = getToken();
       const res = await fetch(`${API_URL}/api/reclutamiento/postulaciones`, {
         headers: {
           "Authorization": `Bearer ${token}`
@@ -155,7 +156,7 @@ export default function Users() {
     }
 
     try {
-      const token = localStorage.getItem("B!1w6NAt1T^%kvhUI*S^rC");
+      const token = getToken();
       const res = await fetch(`${API_URL}/api/reclutamiento/postulaciones/${postulacionSeleccionada.id}/evaluar`, {
         method: "POST",
         headers: {
@@ -199,7 +200,9 @@ export default function Users() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion`);
+      const res = await fetch(`${API_URL}/api/configuracion`, {
+        headers: { Authorization: `Bearer ${getToken() || ""}` },
+      });
 
       if (res.status === 200) {
         const data: InicioResponse = await res.json();
@@ -226,7 +229,10 @@ export default function Users() {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/nuevo-usuario`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ fullname }),
       });
 
@@ -274,7 +280,10 @@ export default function Users() {
     try {
       const res = await fetch(`${API_URL}/api/configuracion/gestion-de-usuarios`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ ident, nuevo, accion }),
       });
 
