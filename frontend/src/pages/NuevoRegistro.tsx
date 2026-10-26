@@ -9,6 +9,7 @@ import FormularioCamarasTieneClienteExistente from "../pages/FormularioCamarasEx
 import { NotebookTabs, Cctv, Globe, Save, Pencil, X, SquarePlus, Trash2, FileVideoCamera, Video, MessageSquareCode, Layers, Search, ChevronDown } from 'lucide-react';
 
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
+import { getToken } from "../lib/api";
 import {
   SortableContext,
   verticalListSortingStrategy,
@@ -51,7 +52,10 @@ export default function NuevoRegistro() {
     try {
       const res = await fetch(`${API_URL}/api/nuevo-registro/speech`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify({ filtro }),
       });
 
@@ -182,7 +186,10 @@ export default function NuevoRegistro() {
 
       const res = await fetch(`${API_URL}/api/nuevo-registro/speech/sync`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken() || ""}`,
+        },
         body: JSON.stringify(payload),
       });
 

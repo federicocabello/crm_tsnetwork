@@ -796,6 +796,7 @@ def obtener_preguntas_respuestas(id_cita):
         cursor.close()
 
 @app.post("/api/nuevo-registro/speech")
+@jwt_required()
 def nuevo_registro_speech():
     data = request.get_json(silent=True) or {}
     filtro = data.get("filtro")
@@ -806,10 +807,15 @@ def nuevo_registro_speech():
     return jsonify(rows), 200
 
 @app.post("/api/nuevo-registro/speech/sync")
+@jwt_required()
 def sync_speech():
     data = request.get_json(silent=True) or {}
-    seccion = (data.get("seccion") or "").strip()
-    items = data.get("items") or []
+    usuario = obtener_usuario_actual()
+    if not usuario or usuario["rol"] not in {"moderador", "administrador", "superadmin"}:
+        return jsonify({"error": "No autorizado"}), 403
+
+    seccion = (data.get("seccion") or data.get("filtro") or "").strip()
+    items = data.get("items") or data.get("speeches") or []
     deleted_ids = data.get("deletedSpeech") or []
 
     if not seccion:
