@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import type { AuthUser, LoginResponse } from "../types/auth";
-import { ApiError, api, clearToken, getToken, setToken } from "../lib/api";
+import { AUTH_EXPIRED_EVENT, ApiError, api, clearToken, getToken, setToken } from "../lib/api";
 
 type AuthState = {
   user: AuthUser | null;
@@ -42,13 +42,21 @@ function getUserFromToken(token: string): AuthUser | null {
   }
 }
 
+function getTokenExpirationMs(token: string): number | null {
+  try {
+    const payload = jwtDecode<TokenPayload>(token);
+    return payload.exp ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const token = getToken();
-    console.log("Token al cargar:", token);
 
     if (!token) {
       setIsLoading(false);
@@ -78,6 +86,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
       .finally(() => setIsLoading(false));
   }, []);
+
+  useEffect(() => {
+    const cerrarSesionExpirada = () => {
+      clearToken();
+      setUser(null);
+    };
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, cerrarSesionExpirada);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, cerrarSesionExpirada);
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const token = getToken();
+    const expiraEn = token ? getTokenExpirationMs(token) : null;
+    const espera = expiraEn ? Math.max(expiraEn - Date.now(), 0) : 0;
+
+    const timer = window.setTimeout(() => {
+      clearToken();
+      setUser(null);
+    }, espera);
+
+    return () => window.clearTimeout(timer);
+  }, [user]);
 
   async function login(u: string, p: string) {
     const data = await api<LoginResponse>("/api/login", {

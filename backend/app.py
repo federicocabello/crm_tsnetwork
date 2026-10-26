@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, get_jwt, get_jwt_identity, jwt_required
 import io, os, re, json, html, unicodedata, secrets
 from flask_cors import CORS
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -67,6 +67,11 @@ if not JWT_SECRET_KEY:
     raise RuntimeError("JWT_SECRET_KEY debe estar configurado en el entorno")
 app.config["JWT_SECRET_KEY"] = JWT_SECRET_KEY
 app.config["JWT_VERIFY_SUB"] = False
+try:
+    JWT_ACCESS_TOKEN_HOURS = max(int(os.getenv("JWT_ACCESS_TOKEN_HOURS", "8")), 1)
+except ValueError:
+    JWT_ACCESS_TOKEN_HOURS = 8
+app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(hours=JWT_ACCESS_TOKEN_HOURS)
 jwt = JWTManager(app)
 
 mysql = MySQL(app)

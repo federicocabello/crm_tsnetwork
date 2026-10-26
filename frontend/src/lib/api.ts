@@ -1,4 +1,5 @@
 const TOKEN_KEY = "tsnetwork_access_token";
+export const AUTH_EXPIRED_EVENT = "tsnetwork:auth-expired";
 
 // =======================
 // Token helpers
@@ -64,6 +65,10 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearToken();
+      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    }
     throw new ApiError(res.status, payload);
   }
 
