@@ -49,7 +49,18 @@ export default function Cotizador({
   const { user } = useAuth();
 
   const [data, setData] = useState<Producto[]>([]);
-  const [rows, setRows] = useState<Record<number, RowData>>(() => cotizacionInicial && "productos" in cotizacionInicial ? cotizacionInicial.productos : cotizacionInicial ?? {});
+  const [rawRows, setRows] = useState<Record<number, RowData>>(() => cotizacionInicial && "productos" in cotizacionInicial ? cotizacionInicial.productos : cotizacionInicial ?? {});
+  const rows = useMemo(() => {
+    const result = { ...rawRows };
+    for (const producto of data) {
+      const row = result[producto.id];
+      if (row && producto.sin_taxas) {
+        const importe = (Number(producto.precio) * Number(row.cantidad)).toFixed(2);
+        result[producto.id] = { ...row, costo: importe, precioFinal: importe };
+      }
+    }
+    return result;
+  }, [rawRows, data]);
   const [search, setSearch] = useState("");
 
   const [guardando, setGuardando] = useState(false);
@@ -66,6 +77,10 @@ export default function Cotizador({
   const roundUp = (num: number) => Math.ceil(num * 100) / 100;
 
   const calculate = (price: number, cantidad: number, sinTaxas = false) => {
+    if (sinTaxas) {
+      const importe = (price * cantidad).toFixed(2);
+      return { costo: importe, precioFinal: importe };
+    }
     const total = roundUp(price * cantidad);
     const taxas = sinTaxas ? 0 : roundUp(total * 0.0825);
     const totalTazas = roundUp(total + taxas);

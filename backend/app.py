@@ -1529,12 +1529,23 @@ def usuario_id_cotizacion():
         return None
 
 
+def aplicar_precio_base_servicios(productos):
+    """Normaliza servicios sin impuestos ni margen; conserva precios sin catálogo."""
+    for item in productos:
+        nombre = item.get("nombre", item.get("nombre_producto", item.get("descrip")))
+        if es_producto_sin_taxas(nombre) and item.get("precio_base") is not None:
+            item["precio_final"] = round(
+                float(item["precio_base"]) * float(item.get("cantidad") or 0), 2
+            )
+
+
 def guardar_version_cotizacion(cursor, id_hoja, creado_por=None, comentario=None):
     cursor.execute(
         """
         SELECT
             hp.producto,
             p.descrip AS nombre_producto,
+            p.precio AS precio_base,
             hp.cantidad,
             hp.precio_final
         FROM hojas_productos hp
@@ -1547,6 +1558,14 @@ def guardar_version_cotizacion(cursor, id_hoja, creado_por=None, comentario=None
     productos = cursor.fetchall()
     if not productos:
         return None
+
+    aplicar_precio_base_servicios(productos)
+    for item in productos:
+        if es_producto_sin_taxas(item["nombre_producto"]):
+            cursor.execute(
+                "UPDATE hojas_productos SET precio_final = %s WHERE hoja = %s AND producto = %s",
+                (item["precio_final"], id_hoja, item["producto"]),
+            )
 
     cursor.execute("SELECT COALESCE(descuento, 0) AS descuento FROM hojas WHERE id = %s", (id_hoja,))
     hoja = cursor.fetchone() or {}
@@ -1615,14 +1634,19 @@ def historial_cotizacion(id_hoja):
         for version in versiones:
             cursor.execute(
                 """
-                SELECT producto_id, nombre_producto, cantidad, precio_final
-                FROM cotizaciones_versiones_productos
-                WHERE version_id = %s
-                ORDER BY id
+                SELECT cvp.producto_id, cvp.nombre_producto, cvp.cantidad, cvp.precio_final,
+                       p.precio AS precio_base
+                FROM cotizaciones_versiones_productos cvp
+                LEFT JOIN productos p ON p.id = cvp.producto_id
+                WHERE cvp.version_id = %s
+                ORDER BY cvp.id
                 """,
                 (version["id"],),
             )
             version["productos"] = cursor.fetchall()
+            aplicar_precio_base_servicios(version["productos"])
+            version["subtotal"] = round(sum(float(item.get("precio_final") or 0) for item in version["productos"]), 2)
+            version["total"] = max(version["subtotal"] - max(float(version.get("descuento") or 0), 0), 0)
         return jsonify({"versiones": versiones}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -1744,6 +1768,10 @@ def generar_pdf_cotizacion(id_hoja):
             subtotal = float(version.get("subtotal") or 0)
             descuento = max(float(version.get("descuento") or 0), 0)
             total = float(version.get("total") or 0)
+
+        aplicar_precio_base_servicios(productos)
+        subtotal = round(sum(float(item.get("precio_final") or 0) for item in productos), 2)
+        total = max(subtotal - descuento, 0)
 
         nombre_archivo = f"cotizacion_{id_hoja}{'_empresa' if tipo == 'empresa' else ''}.pdf"
         pdf_buffer = io.BytesIO()
@@ -2243,6 +2271,7 @@ def get_cotizacion_detallada(idCotizacion):
             SELECT
                 hp.producto,
                 p.descrip,
+                p.precio AS precio_base,
                 hp.cantidad,
                 hp.precio_final,
                 hp.detalle
@@ -2253,6 +2282,7 @@ def get_cotizacion_detallada(idCotizacion):
             (idCotizacion,)
         )
         query_productos = cursor.fetchall()
+        aplicar_precio_base_servicios(query_productos)
 
         productos = [
             {
@@ -2265,15 +2295,7 @@ def get_cotizacion_detallada(idCotizacion):
             for hoja in query_productos
         ]
 
-        cursor.execute(
-            """
-            SELECT SUM(precio_final) as total
-            FROM hojas_productos
-            WHERE hoja = %s
-            """,
-            (idCotizacion,)
-        )
-        total = cursor.fetchone()["total"] or 0
+        total = round(sum(item["precioFinal"] for item in productos), 2)
 
         cursor.execute(
             """
