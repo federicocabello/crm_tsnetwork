@@ -199,6 +199,8 @@ export default function PagosFacturacion() {
   const [estado, setEstado] = useState<Estado>("todos");
   const [origen, setOrigen] = useState<Origen>("todos");
   const [metodo, setMetodo] = useState("");
+  const [cobrosDesde, setCobrosDesde] = useState("");
+  const [cobrosHasta, setCobrosHasta] = useState("");
   const [pagina, setPagina] = useState(1);
   const [porPagina, setPorPagina] = useState<number>(10);
 
@@ -254,13 +256,14 @@ export default function PagosFacturacion() {
         origen,
       });
 
-      if (pestana === "facturas") {
-        params.set("todos_periodos", "1");
-        if (clienteFiltroId) {
-          params.set("cliente_id", String(clienteFiltroId));
+      params.set("todos_periodos", "1");
+      if (clienteFiltroId) params.set("cliente_id", String(clienteFiltroId));
+      if (pestana === "pagos") {
+        if (cobrosDesde && cobrosHasta && cobrosDesde > cobrosHasta) {
+          throw new Error("La fecha inicial no puede ser posterior a la fecha final.");
         }
-      } else {
-        params.set("mes", mes);
+        if (cobrosDesde) params.set("desde", cobrosDesde);
+        if (cobrosHasta) params.set("hasta", cobrosHasta);
       }
       if (queryAplicada) params.set("q", queryAplicada);
       if (metodo) params.set("metodo", metodo);
@@ -278,6 +281,8 @@ export default function PagosFacturacion() {
     }
   }, [
     clienteFiltroId,
+    cobrosDesde,
+    cobrosHasta,
     estado,
     mes,
     metodo,
@@ -518,7 +523,7 @@ export default function PagosFacturacion() {
         <div className="alt-tabs">
           {([
             { id: "facturas", label: "Facturas", icon: <FileText style={{width:13,height:13}} /> },
-            { id: "pagos", label: "Pagadas", icon: <CheckCircle2 style={{width:13,height:13}} /> },
+            { id: "pagos", label: "Historial de cobros", icon: <CheckCircle2 style={{width:13,height:13}} /> },
             { id: "recurrentes", label: "Recurrentes", icon: <RefreshCw style={{width:13,height:13}} /> },
           ] as { id: Pestana; label: string; icon: React.ReactNode }[]).map(tab => (
             <button
@@ -532,6 +537,15 @@ export default function PagosFacturacion() {
         </div>
 
         {/* FILTER BAR */}
+        {pestana === "pagos" && (
+          <div className="alt-filters" style={{ flexWrap: "wrap" }}>
+            <span>Cuotas cobradas · {!cobrosDesde && !cobrosHasta ? "Todos los períodos" : "Período seleccionado"}</span>
+            <label>Desde <input aria-label="Cobros desde" type="date" className="alt-input" value={cobrosDesde} onChange={e => { setCobrosDesde(e.target.value); setPagina(1); }} /></label>
+            <label>Hasta <input aria-label="Cobros hasta" type="date" className="alt-input" value={cobrosHasta} onChange={e => { setCobrosHasta(e.target.value); setPagina(1); }} /></label>
+            <button className="alt-btn alt-btn-secondary" onClick={() => { setCobrosDesde(""); setCobrosHasta(""); setPagina(1); }}>Todos los períodos</button>
+            <span className="td-muted">Los enganches se consultan en el detalle de la factura.</span>
+          </div>
+        )}
         {(pestana === "facturas" || pestana === "pagos") && (
           <div className="alt-filters">
             <div style={{ position: "relative", flex: "1 1 180px", maxWidth: 260 }}>
@@ -602,7 +616,7 @@ export default function PagosFacturacion() {
         )}
 
         {/* BANNER CLIENTE FILTRADO */}
-        {clienteFiltroId && pestana === "facturas" && (
+        {clienteFiltroId && pestana !== "recurrentes" && (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 16px", background: "var(--primary-soft)", borderBottom: "1px solid var(--primary-border)", fontSize: "0.75rem" }}>
             <span style={{ color: "var(--alt-text-muted)" }}>
               Filtrando:{" "}
@@ -701,9 +715,9 @@ function TablaMovimientos({
               <th>N.º Factura</th>
               <th>Cliente</th>
               <th>Tipo</th>
-              <th>Emisión</th>
+              <th>{pestana === "pagos" ? "Método / Nota" : "Emisión"}</th>
               <th>{pestana === "pagos" ? "Fecha Pago" : "Vencimiento"}</th>
-              <th className="td-right">Total</th>
+              <th className="td-right">{pestana === "pagos" ? "Cobrado" : "Total"}</th>
               <th className="td-right">Saldo</th>
               <th>Estado</th>
               <th></th>
@@ -745,7 +759,7 @@ function TablaMovimientos({
                       {item.origen === "recurrente" ? "Recurrente" : "Manual"}
                     </span>
                   </td>
-                  <td className="td-muted">{fecha(item.fecha_emision)}</td>
+                  <td className="td-muted">{pestana === "pagos" ? <><span>{item.metodo_nombre || "Sin método registrado"}</span>{item.nota && <div>{item.nota}</div>}</> : fecha(item.fecha_emision)}</td>
                   <td>
                     <span style={{ fontWeight: 700, fontSize: "0.78rem", color: pestana === "pagos" ? "var(--success)" : itemEstado === "vencida" ? "var(--danger)" : "var(--alt-text)" }}>
                       {pestana === "pagos" ? fecha(item.fecha_pago || item.fechapago) : fecha(item.vencimiento)}
@@ -841,9 +855,10 @@ function TablaMovimientos({
                 </div>
                 <div>
                   <span className="text-[10px] text-[var(--text-3)] uppercase font-bold block mb-0.5">
-                    Emisión
+                    {pestana === "pagos" ? "Método de pago" : "Emisión"}
                   </span>
-                  <span className="text-[var(--text-2)] font-semibold">{fecha(item.fecha_emision)}</span>
+                  <span className="text-[var(--text-2)] font-semibold">{pestana === "pagos" ? (item.metodo_nombre || "Sin método registrado") : fecha(item.fecha_emision)}</span>
+                  {pestana === "pagos" && item.nota && <p>{item.nota}</p>}
                 </div>
                 <div>
                   <span className="text-[10px] text-[var(--text-3)] uppercase font-bold block mb-0.5">

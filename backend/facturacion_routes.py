@@ -4,7 +4,7 @@ import os
 from datetime import date
 
 from flask import jsonify, request, send_file
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import get_jwt, jwt_required
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
@@ -50,7 +50,11 @@ def _mes_valido(valor):
 
 def registrar_rutas(app, mysql):
     @app.get("/api/facturacion/movimientos")
+    @jwt_required()
     def listar_movimientos_facturacion():
+        usuario = get_jwt().get("user") or {}
+        if usuario.get("rol") not in {"administrador", "superadmin", "moderador", "usuario"}:
+            return jsonify({"error": "No autorizado para consultar cobros"}), 403
         cursor = None
         try:
             asegurar_tablas(mysql)
@@ -83,8 +87,17 @@ def registrar_rutas(app, mysql):
             condiciones = []
             parametros = []
             if vista == "pagos":
-                condiciones.extend(["pc.pagado = 1", "DATE_FORMAT(pc.fechapago, '%%Y-%%m') = %s"])
-                parametros.append(mes)
+                condiciones.append("pc.pagado = 1")
+                if desde or hasta:
+                    if desde:
+                        condiciones.append("pc.fechapago >= %s")
+                        parametros.append(desde)
+                    if hasta:
+                        condiciones.append("pc.fechapago < DATE_ADD(%s, INTERVAL 1 DAY)")
+                        parametros.append(hasta)
+                elif not todos_periodos:
+                    condiciones.append("DATE_FORMAT(pc.fechapago, '%%Y-%%m') = %s")
+                    parametros.append(mes)
             elif todos_periodos:
                 # La vista de un cliente y el filtro de vencidas pueden
                 # solicitar el historial completo.
