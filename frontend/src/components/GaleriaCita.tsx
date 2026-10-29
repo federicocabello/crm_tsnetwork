@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { CirclePlay, Download, Trash2, Upload, X, Files, FolderUp, Loader2 } from "lucide-react";
 
@@ -25,7 +26,7 @@ export default function GaleriaCita({ idCita, color }: Props) {
 
   const cargarArchivos = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`);
+      const res = await authFetch(`${API_URL}/api/citas/${idCita}/archivos`);
       const data = await res.json();
 
       if (res.ok) {
@@ -59,7 +60,7 @@ export default function GaleriaCita({ idCita, color }: Props) {
         formData.append("archivos", file, rutaRelativa);
         setProgresoSubida({ actual: index + 1, total: files.length });
 
-        const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`, {
+        const res = await authFetch(`${API_URL}/api/citas/${idCita}/archivos`, {
           method: "POST",
           body: formData,
         });
@@ -95,7 +96,7 @@ export default function GaleriaCita({ idCita, color }: Props) {
     if (!confirmar) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/citas/archivos/${idImagen}`, {
+      const res = await authFetch(`${API_URL}/api/citas/archivos/${idImagen}`, {
         method: "DELETE",
       });
 

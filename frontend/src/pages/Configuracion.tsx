@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import type { Usuarios } from "../types/auth";
 import {
@@ -131,7 +132,7 @@ export default function Users() {
     setCargandoPostulaciones(true);
     try {
       const token = getToken();
-      const res = await fetch(`${API_URL}/api/reclutamiento/postulaciones`, {
+      const res = await authFetch(`${API_URL}/api/reclutamiento/postulaciones`, {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -157,7 +158,7 @@ export default function Users() {
 
     try {
       const token = getToken();
-      const res = await fetch(`${API_URL}/api/reclutamiento/postulaciones/${postulacionSeleccionada.id}/evaluar`, {
+      const res = await authFetch(`${API_URL}/api/reclutamiento/postulaciones/${postulacionSeleccionada.id}/evaluar`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -200,7 +201,7 @@ export default function Users() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion`, {
+      const res = await authFetch(`${API_URL}/api/configuracion`, {
         headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
 
@@ -227,7 +228,7 @@ export default function Users() {
     if (!fullname) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/nuevo-usuario`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/nuevo-usuario`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -278,7 +279,7 @@ export default function Users() {
     }
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/gestion-de-usuarios`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/gestion-de-usuarios`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

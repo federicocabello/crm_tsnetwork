@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import React, { useState } from "react";
 import { ChevronRight, CheckCircle2, AlertCircle, Wrench, ShieldAlert } from "lucide-react";
 
@@ -118,7 +119,7 @@ export default function Reclutamiento() {
     }));
 
     try {
-      const response = await fetch(`${API_URL}/api/reclutamiento/postular`, {
+      const response = await authFetch(`${API_URL}/api/reclutamiento/postular`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import Loading from "./Loading";
 
@@ -40,7 +41,7 @@ export default function EditarDetalles({ idCita, onClose }: Props) {
   const fetchDetalles = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/fetch-detalles/${idCita}`);
+      const res = await authFetch(`${API_URL}/api/fetch-detalles/${idCita}`);
 
       if (!res.ok) {
         console.error("Error al traer detalles:", res.status);
@@ -77,7 +78,7 @@ export default function EditarDetalles({ idCita, onClose }: Props) {
 
     const guardarCambios = async () => {
     try {
-        const res = await fetch(`${API_URL}/api/actualizar-detalles/${idCita}`, {
+        const res = await authFetch(`${API_URL}/api/actualizar-detalles/${idCita}`, {
         method: "PUT",
         headers: {
             "Content-Type": "application/json",

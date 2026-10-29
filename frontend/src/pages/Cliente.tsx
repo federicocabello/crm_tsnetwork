@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { useEffect, useState } from "react";
@@ -177,8 +178,8 @@ export default function Cliente() {
   const cargarFacturacionCliente = async () => {
     try {
       const [resFacturacion, resMetodos] = await Promise.all([
-        fetch(`${API_URL}/api/facturacion/clientes/${idCliente}`),
-        fetch(`${API_URL}/api/pagos/metodos`),
+        authFetch(`${API_URL}/api/facturacion/clientes/${idCliente}`),
+        authFetch(`${API_URL}/api/pagos/metodos`),
       ]);
       if (resFacturacion.ok) {
         const data = await resFacturacion.json();
@@ -323,7 +324,7 @@ export default function Cliente() {
     }
 
     try {
-      const res = await fetch(`${API_URL}/api/clientes/pagos/${cita.idcita}`);
+      const res = await authFetch(`${API_URL}/api/clientes/pagos/${cita.idcita}`);
 
       if (!res.ok) {
         console.error("Error al traer los pagos. Código:", res.status);
@@ -347,7 +348,7 @@ export default function Cliente() {
   const cargarInicioCliente = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/clientes/${idCliente}`);
+      const res = await authFetch(`${API_URL}/api/clientes/${idCliente}`);
 
       if (!res.ok) {
         console.error("Error al traer datos. Código:", res.status);
@@ -402,7 +403,7 @@ export default function Cliente() {
 
     setGuardandoCita(true);
     try {
-      const res = await fetch(`${API_URL}/api/citas/actualizar/${citaSeleccionada}`, {
+      const res = await authFetch(`${API_URL}/api/citas/actualizar/${citaSeleccionada}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json"
@@ -426,7 +427,7 @@ export default function Cliente() {
 
       const emailNormalizado = emailEdicion.trim().toLowerCase();
       if (cliente && emailNormalizado && emailNormalizado !== (cliente.email || "").toLowerCase()) {
-        const respuestaEmail = await fetch(`${API_URL}/api/clientes/${cliente.idcliente}/email`, {
+        const respuestaEmail = await authFetch(`${API_URL}/api/clientes/${cliente.idcliente}/email`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email: emailNormalizado }),
@@ -482,7 +483,7 @@ export default function Cliente() {
     if (!email) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/clientes/${cliente.idcliente}/email`, {
+      const res = await authFetch(`${API_URL}/api/clientes/${cliente.idcliente}/email`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json"

@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -420,7 +421,7 @@ export default function Inicio() {
   const cargarInicio = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/inicio?desde=${selectedDay}&hasta=${selectedDay}`);
+      const res = await authFetch(`${API_URL}/api/inicio?desde=${selectedDay}&hasta=${selectedDay}`);
 
       if (res.status === 200) {
         const data: InicioResponse = await res.json();
@@ -492,7 +493,7 @@ export default function Inicio() {
     }
 
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${API_URL}/api/cotizaciones/${idHojaConfirmar}/confirmar-instalacion`,
         {
           method: "POST",
@@ -528,7 +529,7 @@ export default function Inicio() {
 
     setSoportesFinalizando((prev) => new Set(prev).add(item.idcita));
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${API_URL}/api/soportes/${item.idcita}/finalizar`,
         { method: "POST" },
       );
@@ -573,7 +574,7 @@ export default function Inicio() {
       const cargarVideosVistos = async () => {
         try {
           const token = getToken();
-          const res = await fetch((API_URL || "") + "/api/tecnico/videos-vistos", {
+          const res = await authFetch((API_URL || "") + "/api/tecnico/videos-vistos", {
             headers: {
               "Authorization": "Bearer " + token
             }
@@ -624,7 +625,7 @@ export default function Inicio() {
   };
   const cambiarHora = async (idcita: string, nuevaHora: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/agenda/cambiar-hora`, {
+      const res = await authFetch(`${API_URL}/api/agenda/cambiar-hora`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idcita, nuevaHora }),
@@ -642,7 +643,7 @@ export default function Inicio() {
 
   const cambiarAsignado = async (idcita: string, nuevoAsignado: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/agenda/cambiar-asignado`, {
+      const res = await authFetch(`${API_URL}/api/agenda/cambiar-asignado`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idcita, nuevoAsignado }),
@@ -675,7 +676,7 @@ export default function Inicio() {
       return;
     }
     try {
-      const res = await fetch(`${API_URL}/api/inspeccion/${idcita}`);
+      const res = await authFetch(`${API_URL}/api/inspeccion/${idcita}`);
       if (res.ok) {
         const data = await res.json();
         setInspeccionItemsMap((prev) => ({
@@ -690,7 +691,7 @@ export default function Inicio() {
 
   const guardarCita = async (data: AgendaItem): Promise<void> => {
     try {
-      const res = await fetch(`${API_URL}/api/agenda/editar-cita`, {
+      const res = await authFetch(`${API_URL}/api/agenda/editar-cita`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -710,7 +711,7 @@ export default function Inicio() {
   const toggleDetalles = async (id: string) => {
     const item = items.find((i) => i.idcita === id);
     if (item && !item.preguntas) {
-      const res = await fetch(`${API_URL}/api/citas_preguntas/${id}`);
+      const res = await authFetch(`${API_URL}/api/citas_preguntas/${id}`);
       const data = await res.json();
 
       setItems((prev) =>
@@ -761,7 +762,7 @@ export default function Inicio() {
     if (nuevoModelo === null) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/editar_modelo_nvr`, {
+      const res = await authFetch(`${API_URL}/api/editar_modelo_nvr`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -792,7 +793,7 @@ export default function Inicio() {
     }
 
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `${API_URL}/api/clientes/buscar/info?q=${encodeURIComponent(q)}`,
       );
       if (!res.ok) throw new Error("Error al buscar clientes");

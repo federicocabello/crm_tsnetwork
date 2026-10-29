@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, EyeOff, FileDown, History, Trash2, X } from "lucide-react";
 import { api, getToken } from "../lib/api";
@@ -206,7 +207,7 @@ useEffect(() => {
     if (modo !== "editar" || !idCotizacion) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/cotizacion/${idCotizacion}`);
+      const res = await authFetch(`${API_URL}/api/cotizacion/${idCotizacion}`);
 
       if (!res.ok) {
         console.error("Error al traer cotización:", res.status);
@@ -392,7 +393,7 @@ useEffect(() => {
       }
 
       const token = getToken();
-      const response = await fetch(`/api/cotizaciones/${idCotizacion}/pdf`, {
+      const response = await authFetch(`/api/cotizaciones/${idCotizacion}/pdf`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

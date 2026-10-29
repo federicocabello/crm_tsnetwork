@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import { CirclePlus, Pencil } from "lucide-react";
 import { darkenColor } from "../utils/colores";
@@ -17,7 +18,7 @@ export default function ConfiguracionPagos() {
   const cargarMetodos = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/pagos/metodos`);
+      const res = await authFetch(`${API_URL}/api/pagos/metodos`);
 
       if (!res.ok) {
         console.error("Error al traer metodos de pago. Codigo:", res.status);
@@ -42,7 +43,7 @@ export default function ConfiguracionPagos() {
     if (!metodo) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/pagos/metodos`, {
+      const res = await authFetch(`${API_URL}/api/pagos/metodos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -66,7 +67,7 @@ export default function ConfiguracionPagos() {
     if (!metodo) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/pagos/metodos/${id}`, {
+      const res = await authFetch(`${API_URL}/api/pagos/metodos/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

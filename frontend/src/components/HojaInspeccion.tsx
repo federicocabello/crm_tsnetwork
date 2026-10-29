@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import {
   X,
@@ -153,7 +154,7 @@ export default function HojaInspeccion({
     const fetchData = async () => {
       try {
         // Carga productos del stock
-        const resProductos = await fetch(`${API_URL}/api/productos`);
+        const resProductos = await authFetch(`${API_URL}/api/productos`);
         if (resProductos.ok) {
           const dataProductos = await resProductos.json();
           setProductos(dataProductos);
@@ -166,7 +167,7 @@ export default function HojaInspeccion({
       let inspeccionTieneItems = false;
       try {
         setLoading(true);
-        const resInspeccion = await fetch(
+        const resInspeccion = await authFetch(
           `${API_URL}/api/inspeccion/${idCita}`,
         );
         if (resInspeccion.ok) {
@@ -201,7 +202,7 @@ export default function HojaInspeccion({
       // No hay items en inspección → pre-cargar desde la cotización si existe
       if (!inspeccionTieneItems && idHoja) {
         try {
-          const resCotizacion = await fetch(
+          const resCotizacion = await authFetch(
             `${API_URL}/api/cotizacion/${idHoja}`,
           );
           if (resCotizacion.ok) {
@@ -317,7 +318,7 @@ export default function HojaInspeccion({
         formData.append("eliminar_dibujo", "true");
       }
 
-      const res = await fetch(`${API_URL}/api/inspeccion/${idCita}`, {
+      const res = await authFetch(`${API_URL}/api/inspeccion/${idCita}`, {
         method: "POST",
         body: formData,
       });
@@ -368,7 +369,7 @@ export default function HojaInspeccion({
       });
       formData.append("firma", firmaFile);
 
-      const res = await fetch(`${API_URL}/api/inspeccion/${idCita}`, {
+      const res = await authFetch(`${API_URL}/api/inspeccion/${idCita}`, {
         method: "POST",
         body: formData,
       });

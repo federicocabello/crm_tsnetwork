@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -229,8 +230,8 @@ export default function PagosFacturacion() {
   const cargarResumen = useCallback(async () => {
     try {
       const [sel, metodosResp] = await Promise.all([
-        fetch(url(`/api/pagos/resumen?mes=${mes}&tipo=vencimiento`)),
-        fetch(url("/api/pagos/metodos")),
+        authFetch(url(`/api/pagos/resumen?mes=${mes}&tipo=vencimiento`)),
+        authFetch(url("/api/pagos/metodos")),
       ]);
       if (!sel.ok) throw new Error("No se pudo cargar el resumen");
       setResumen(await sel.json());
@@ -264,7 +265,7 @@ export default function PagosFacturacion() {
       if (queryAplicada) params.set("q", queryAplicada);
       if (metodo) params.set("metodo", metodo);
 
-      const resp = await fetch(url(`/api/facturacion/movimientos?${params}`));
+      const resp = await authFetch(url(`/api/facturacion/movimientos?${params}`));
       const payload = await resp.json();
       if (!resp.ok) throw new Error(payload.error || "Error al cargar");
       setMovimientos(payload);
@@ -293,7 +294,7 @@ export default function PagosFacturacion() {
     if (pestana !== "recurrentes") return;
     setCargandoLista(true);
     try {
-      const resp = await fetch(url("/api/facturacion/recurrentes"));
+      const resp = await authFetch(url("/api/facturacion/recurrentes"));
       const payload = await resp.json();
       if (!resp.ok) throw new Error(payload.error);
       setRecurrentes(payload);
@@ -319,7 +320,7 @@ export default function PagosFacturacion() {
       setDetalle(null);
       return;
     }
-    fetch(url(`/api/facturacion/facturas/${detalleId}`))
+    authFetch(url(`/api/facturacion/facturas/${detalleId}`))
       .then(async (r) => {
         const p = await r.json();
         if (!r.ok) throw new Error(p.error || "Error");
@@ -639,7 +640,7 @@ export default function PagosFacturacion() {
         <DrawerDetalle detalle={detalle} metodos={metodos} cerrar={() => setDetalleId(null)}
           onActualizado={async () => {
             await Promise.all([cargarMovimientos(), cargarResumen(),
-              detalleId ? fetch(url(`/api/facturacion/facturas/${detalleId}`)).then(r => r.ok ? r.json() : null).then(setDetalle).catch(() => {}) : null,
+              detalleId ? authFetch(url(`/api/facturacion/facturas/${detalleId}`)).then(r => r.ok ? r.json() : null).then(setDetalle).catch(() => {}) : null,
             ]);
           }}
         />
@@ -1962,7 +1963,7 @@ function ModalRecurrente({
       return;
     }
     const t = window.setTimeout(() => {
-      fetch(url(`/api/clientes/buscar?q=${encodeURIComponent(busqueda)}`))
+      authFetch(url(`/api/clientes/buscar?q=${encodeURIComponent(busqueda)}`))
         .then((r) => (r.ok ? r.json() : []))
         .then(setResultados)
         .catch(() => setResultados([]));
@@ -1976,7 +1977,7 @@ function ModalRecurrente({
       setCitaId("");
       return;
     }
-    fetch(url(`/api/clientes/${cliente.id}`))
+    authFetch(url(`/api/clientes/${cliente.id}`))
       .then((r) => (r.ok ? r.json() : { citas: [] }))
       .then((data) => {
         const lista: CitaOpc[] = (data.citas || []).map(

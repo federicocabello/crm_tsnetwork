@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import Loading from "../components/Loading";
@@ -97,7 +98,7 @@ export default function Pagos() {
     setLoading(true);
     try {
       const mesActual = getMesActual();
-      const resSeleccionado = await fetch(
+      const resSeleccionado = await authFetch(
         `${API_URL}/api/pagos/resumen?mes=${mes}&tipo=vencimiento`,
       );
       if (resSeleccionado.ok) {
@@ -107,7 +108,7 @@ export default function Pagos() {
         if (mes === mesActual) {
           setDataMesActual(json);
         } else {
-          const resActual = await fetch(
+          const resActual = await authFetch(
             `${API_URL}/api/pagos/resumen?mes=${mesActual}&tipo=vencimiento`,
           );
           if (resActual.ok) {
@@ -138,7 +139,7 @@ export default function Pagos() {
     const timeout = setTimeout(async () => {
       setBuscandoCliente(true);
       try {
-        const res = await fetch(
+        const res = await authFetch(
           `${API_URL}/api/clientes/buscar?q=${encodeURIComponent(queryCliente)}`,
         );
         if (res.ok) {

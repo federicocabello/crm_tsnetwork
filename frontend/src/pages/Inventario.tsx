@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { Package, Pencil, Save, X, Plus, Trash2, Search, TriangleAlert } from "lucide-react";
 import Loading from "../components/Loading";
@@ -43,7 +44,7 @@ export default function Inventario() {
 
   const fetchProductos = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/productos`);
+      const res = await authFetch(`${API_URL}/api/productos`);
       if (res.ok) {
         const data = await res.json();
         setProductos(data);
@@ -78,7 +79,7 @@ export default function Inventario() {
 
   const handleSaveEdit = async (id: number) => {
     try {
-      const res = await fetch(`${API_URL}/api/productos/${id}`, {
+      const res = await authFetch(`${API_URL}/api/productos/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -104,7 +105,7 @@ export default function Inventario() {
     }
 
     try {
-      const res = await fetch(`${API_URL}/api/productos`, {
+      const res = await authFetch(`${API_URL}/api/productos`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -132,7 +133,7 @@ export default function Inventario() {
   const handleDelete = async (id: number) => {
     if (!confirm("¿Estás seguro de que deseas eliminar este producto?")) return;
     try {
-      const res = await fetch(`${API_URL}/api/productos/${id}`, {
+      const res = await authFetch(`${API_URL}/api/productos/${id}`, {
         method: "DELETE",
       });
 

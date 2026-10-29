@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect, useRef } from "react";
 import { CircleDollarSign, SearchAlert, ClipboardList, Files, Loader2, Save } from 'lucide-react';
 import { useAuth } from "../auth/AuthContext";
@@ -95,7 +96,7 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
 
     const cargarUsuarios = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/usuarios`, {
+        const res = await authFetch(`${API_URL}/api/usuarios`, {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
@@ -113,7 +114,7 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
     
     const cargarEstados = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/configuracion`, {
+        const res = await authFetch(`${API_URL}/api/configuracion`, {
           headers: { Authorization: `Bearer ${getToken() || ""}` },
         });
         if (res.ok) {
@@ -149,7 +150,7 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
         formData.append("archivos", file);
       });
 
-      const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`, {
+      const res = await authFetch(`${API_URL}/api/citas/${idCita}/archivos`, {
         method: "POST",
         body: formData,
       });
@@ -182,7 +183,7 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
           };
 
           try {
-            const response = await fetch(`${API_URL}/api/nuevo-registro/guardar`, {
+            const response = await authFetch(`${API_URL}/api/nuevo-registro/guardar`, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
@@ -224,7 +225,7 @@ const [respuestas, setRespuestas] = useState<Preguntas>({
 
       setValidandoTelefono(true);
       try {
-        const response = await fetch(`/api/clientes/buscar-telefono?telefono=${encodeURIComponent(telefono)}`);
+        const response = await authFetch(`/api/clientes/buscar-telefono?telefono=${encodeURIComponent(telefono)}`);
         const data = await response.json();
         const existe = Boolean(data.existe);
         setTelefonoDuplicado(existe);

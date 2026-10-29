@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import { CreditCard, Plus, AlertTriangle } from "lucide-react";
 import FormatearNumero from "../components/FormatearNumero";
@@ -59,7 +60,7 @@ export default function PlanDePagos({ idCliente, idCita, onGuardado }: Props) {
   useEffect(() => {
     const cargarMetodos = async () => {
       try {
-        const res = await fetch("/api/pagos/metodos");
+        const res = await authFetch("/api/pagos/metodos");
         if (!res.ok) return;
         const data = await res.json();
         setMetodosPago(data ?? []);
@@ -158,7 +159,7 @@ export default function PlanDePagos({ idCliente, idCita, onGuardado }: Props) {
     setLoading(true);
 
     try {
-      const res = await fetch(`/api/plan-de-pagos`, {
+      const res = await authFetch(`/api/plan-de-pagos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -81,7 +82,7 @@ export default function PerfilTecnico() {
   const fetchVideosVistos = async () => {
     try {
       const token = getToken();
-      const res = await fetch(`${API_URL}/api/tecnico/videos-vistos`, {
+      const res = await authFetch(`${API_URL}/api/tecnico/videos-vistos`, {
         headers: {
           "Authorization": `Bearer ${token}`
         }
@@ -106,7 +107,7 @@ export default function PerfilTecnico() {
     if (!user?.id) return;
     setLoadingArchivos(true);
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
         headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
       if (res.ok) {
@@ -125,7 +126,7 @@ export default function PerfilTecnico() {
 
     try {
       const token = getToken();
-      const res = await fetch(`${API_URL}/api/tecnico/marcar-video-visto`, {
+      const res = await authFetch(`${API_URL}/api/tecnico/marcar-video-visto`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -165,7 +166,7 @@ export default function PerfilTecnico() {
 
     setUploading(true);
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/usuarios/${user.id}/archivos`, {
         method: "POST",
         headers: { Authorization: `Bearer ${getToken() || ""}` },
         body: formData,
@@ -189,7 +190,7 @@ export default function PerfilTecnico() {
     if (!confirm("¿Seguro que deseas eliminar este archivo?")) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/usuarios/archivos/${archivoId}`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/usuarios/archivos/${archivoId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
