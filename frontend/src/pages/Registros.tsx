@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -130,7 +131,7 @@ export default function Registros() {
     const cargarRegistros = async () => {
       setLoading(true);
       try {
-        const res = await fetch(`${API_URL}/api/tareas/registros`);
+        const res = await authFetch(`${API_URL}/api/tareas/registros`);
         if (!res.ok) throw new Error("No se pudieron cargar los registros");
         const data: RegistrosResponse = await res.json();
         setRegistros(data.registros ?? []);

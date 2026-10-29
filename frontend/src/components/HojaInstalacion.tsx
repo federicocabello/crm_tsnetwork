@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import {
   CheckCircle,
@@ -160,10 +161,10 @@ export default function HojaInstalacion({
         setLoading(true);
 
         const [resProductos, resCotizacion, resPlanPago, resInspeccion] = await Promise.all([
-          fetch(`${API_URL}/api/productos`),
-          fetch(`${API_URL}/api/cotizacion/${idHoja}`),
-          fetch(`${API_URL}/api/clientes/pagos/${idCita}`),
-          fetch(`${API_URL}/api/inspeccion/${idCita}`).catch(() => null),
+          authFetch(`${API_URL}/api/productos`),
+          authFetch(`${API_URL}/api/cotizacion/${idHoja}`),
+          authFetch(`${API_URL}/api/clientes/pagos/${idCita}`),
+          authFetch(`${API_URL}/api/inspeccion/${idCita}`).catch(() => null),
         ]);
 
         if (resProductos.ok) {
@@ -386,7 +387,7 @@ export default function HojaInstalacion({
     setSaving(true);
     try {
       const { formData, notasFinal } = buildFormData();
-      const res = await fetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
+      const res = await authFetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
         method: "POST",
         body: formData,
       });
@@ -412,7 +413,7 @@ export default function HojaInstalacion({
     setSaving(true);
     try {
       const { formData, notasFinal } = buildFormData(firmaBlob, fotoFile);
-      const res = await fetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
+      const res = await authFetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
         method: "POST",
         body: formData,
       });

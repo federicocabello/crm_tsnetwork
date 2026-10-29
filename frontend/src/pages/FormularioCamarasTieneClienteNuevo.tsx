@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { ClipboardList, Drill, Wrench, CircleDollarSign, SearchAlert, Files, Loader2, Save } from 'lucide-react';
@@ -75,7 +76,7 @@ export default function FormularioCamarasTieneClienteNuevo() {
 
     const cargarUsuarios = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/usuarios`, {
+        const res = await authFetch(`${API_URL}/api/usuarios`, {
           method: "GET",
           headers: {
             "Content-Type": "application/json",
@@ -121,7 +122,7 @@ export default function FormularioCamarasTieneClienteNuevo() {
             formData.append("archivos", file);
           });
 
-          const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`, {
+          const res = await authFetch(`${API_URL}/api/citas/${idCita}/archivos`, {
             method: "POST",
             body: formData,
           });
@@ -152,7 +153,7 @@ export default function FormularioCamarasTieneClienteNuevo() {
         presupuesto: presupuesto,
         };
         try {
-        const response = await fetch(`${API_URL}/api/nuevo-registro/camaras/tiene/nuevo`, {
+        const response = await authFetch(`${API_URL}/api/nuevo-registro/camaras/tiene/nuevo`, {
             method: "POST",
             headers: {
             "Content-Type": "application/json",
@@ -194,7 +195,7 @@ export default function FormularioCamarasTieneClienteNuevo() {
 
       setValidandoTelefono(true);
       try {
-        const response = await fetch(`/api/clientes/buscar-telefono?telefono=${encodeURIComponent(telefono)}`);
+        const response = await authFetch(`/api/clientes/buscar-telefono?telefono=${encodeURIComponent(telefono)}`);
         const data = await response.json();
         const existe = Boolean(data.existe);
         setTelefonoDuplicado(existe);

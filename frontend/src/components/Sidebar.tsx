@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import type { Role } from "../types/auth";
@@ -45,7 +46,7 @@ export default function Sidebar() {
 
     const cargarStockBajo = async () => {
       try {
-        const response = await fetch(`${apiUrl}/api/productos`);
+        const response = await authFetch(`${apiUrl}/api/productos`);
         if (!response.ok) return;
         const productos: Array<{ stock: number }> = await response.json();
         setCantidadStockBajo(productos.filter((producto) => Number(producto.stock) <= 3).length);

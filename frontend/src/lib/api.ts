@@ -36,21 +36,36 @@ export class ApiError extends Error {
 
 
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();  // Obtiene el token desde el localStorage
-
+// Usar para JSON, archivos y PDFs. No fija Content-Type: FormData necesita su boundary.
+export async function authFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const url = new URL(path, window.location.origin);
+  const backend = new URL(import.meta.env.VITE_API_BASE_URL || window.location.origin, window.location.origin);
+  const esApi = (url.origin === window.location.origin || url.origin === backend.origin)
+    && url.pathname.startsWith("/api/");
+  if (!esApi) return fetch(path, options);
+  const token = getToken();
   const headers = new Headers(options.headers || {});
-  headers.set("Content-Type", "application/json");
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  else headers.delete("Authorization");
+  const response = await fetch(path, { ...options, headers });
+  // Una respuesta tardía de la sesión anterior no debe cerrar una sesión nueva.
+  if (response.status === 401 && token && getToken() === token) {
+    clearToken();
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
   }
+  return response;
+}
 
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers || {});
+  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   // Siempre usar rutas relativas para que el proxy de Vite maneje CORS
   // Las URLs absolutas bypassean el proxy y causan errores CORS
   const url = path.startsWith("/") ? path : `/${path}`;
 
-  const res = await fetch(url, {
+  const res = await authFetch(url, {
     ...options,
     headers,
   });
@@ -65,10 +80,6 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
 
   if (!res.ok) {
-    if (res.status === 401) {
-      clearToken();
-      window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
-    }
     throw new ApiError(res.status, payload);
   }
 

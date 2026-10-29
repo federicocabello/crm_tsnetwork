@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, MapPin, Phone, UserRoundCheck } from "lucide-react";
@@ -83,7 +84,7 @@ export default function MisTareasTecnico() {
   useEffect(() => {
     const cargar = async () => {
       try {
-        const response = await fetch(`${API_URL}/api/tareas/registros`);
+        const response = await authFetch(`${API_URL}/api/tareas/registros`);
         if (!response.ok) throw new Error("No se pudieron cargar las tareas");
         const data = await response.json();
         setTareas(data.registros ?? []);

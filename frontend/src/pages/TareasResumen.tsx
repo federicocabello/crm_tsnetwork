@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
@@ -146,7 +147,7 @@ export default function TareasResumen() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/api/tareas-programadas?desde=${desde}&hasta=${hasta}`,
       );
       const data = await response.json();
@@ -248,7 +249,7 @@ export default function TareasResumen() {
     setGuardando(true);
     setError("");
     try {
-      const response = await fetch(`${API_URL}/api/tareas-programadas`, {
+      const response = await authFetch(`${API_URL}/api/tareas-programadas`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -274,7 +275,7 @@ export default function TareasResumen() {
   const eliminar = async (item: Configuracion) => {
     if (!confirm(`¿Eliminar la recurrencia “${item.tarea}”?`)) return;
     try {
-      const response = await fetch(
+      const response = await authFetch(
         `${API_URL}/api/tareas-programadas/${item.id}`,
         {
           method: "DELETE",

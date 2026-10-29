@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useState } from "react";
 import type { EstadoCita } from "../types/configuracion";
 import { CirclePlus, Pencil } from 'lucide-react';
@@ -17,7 +18,7 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
     if (!estado) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/nuevo-estado`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/nuevo-estado`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -53,7 +54,7 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
 
     const cambiarColorDefinitivo = async (idestado: string, newColor: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/nuevo-color-estado`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/nuevo-color-estado`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -80,7 +81,7 @@ const ConfiguracionCitas = ({ citasEstados, refreshData }: Props) => {
     if (!estado) return;
 
     try {
-      const res = await fetch(`${API_URL}/api/configuracion/nuevo-nombre-estado`, {
+      const res = await authFetch(`${API_URL}/api/configuracion/nuevo-nombre-estado`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

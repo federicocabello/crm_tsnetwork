@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { ClipboardList, Drill, Wrench, CircleDollarSign, Files, Home, Phone, Loader2, Save } from 'lucide-react';
@@ -63,7 +64,7 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
 
   const cargarEstados = async () => {
     try {
-      const res = await fetch(`${API_URL}/api/configuracion`, {
+      const res = await authFetch(`${API_URL}/api/configuracion`, {
         headers: { Authorization: `Bearer ${getToken() || ""}` },
       });
       if (res.ok) {
@@ -93,7 +94,7 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
       try {
         setLoading(true);
 
-        const res = await fetch(
+        const res = await authFetch(
           `${API_URL}/api/clientes/buscar?q=${encodeURIComponent(texto)}`
         );
 
@@ -183,7 +184,7 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
   
       const cargarUsuarios = async () => {
         try {
-          const res = await fetch(`${API_URL}/api/usuarios`, {
+          const res = await authFetch(`${API_URL}/api/usuarios`, {
             method: "GET",
             headers: {
               "Content-Type": "application/json",
@@ -231,7 +232,7 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
           formData.append("archivos", file);
         });
 
-        const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`, {
+        const res = await authFetch(`${API_URL}/api/citas/${idCita}/archivos`, {
           method: "POST",
           headers: { Authorization: `Bearer ${getToken() || ""}` },
           body: formData,

@@ -1,3 +1,4 @@
+import { authFetch } from "../lib/api";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import Loading from "../components/Loading";
@@ -113,7 +114,7 @@ export default function VerPlanDePagos({ idPago, idCita, total, enganche, idMeto
   useEffect(() => {
     const cargarMetodos = async () => {
       try {
-        const res = await fetch("/api/pagos/metodos");
+        const res = await authFetch("/api/pagos/metodos");
         if (!res.ok) return;
         const data = await res.json();
         setMetodosPago(data ?? []);
@@ -273,7 +274,7 @@ export default function VerPlanDePagos({ idPago, idCita, total, enganche, idMeto
     }
 
     try {
-      const res = await fetch(`/api/comprobantes/${idCita}`, {
+      const res = await authFetch(`/api/comprobantes/${idCita}`, {
         method: "POST",
         body: formData,
       });
@@ -298,7 +299,7 @@ export default function VerPlanDePagos({ idPago, idCita, total, enganche, idMeto
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/plan-de-pagos/${idPago}`, {
+      const res = await authFetch(`/api/plan-de-pagos/${idPago}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
