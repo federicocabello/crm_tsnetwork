@@ -1,5 +1,12 @@
 const TOKEN_KEY = "tsnetwork_access_token";
 export const AUTH_EXPIRED_EVENT = "tsnetwork:auth-expired";
+export const SESSION_EXPIRED_KEY = "tsnetwork_session_expired";
+
+export function expireSession() {
+  clearToken();
+  sessionStorage.setItem(SESSION_EXPIRED_KEY, "1");
+  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+}
 
 // =======================
 // Token helpers
@@ -50,8 +57,7 @@ export async function authFetch(path: string, options: RequestInit = {}): Promis
   const response = await fetch(path, { ...options, headers });
   // Una respuesta tardía de la sesión anterior no debe cerrar una sesión nueva.
   if (response.status === 401 && token && getToken() === token) {
-    clearToken();
-    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+    expireSession();
   }
   return response;
 }

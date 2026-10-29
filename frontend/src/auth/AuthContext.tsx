@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { jwtDecode } from "jwt-decode";
 import type { AuthUser, LoginResponse } from "../types/auth";
-import { AUTH_EXPIRED_EVENT, ApiError, api, clearToken, getToken, setToken } from "../lib/api";
+import { AUTH_EXPIRED_EVENT, SESSION_EXPIRED_KEY, ApiError, api, clearToken, expireSession, getToken, setToken } from "../lib/api";
+import { watchSession } from "./watchSession";
 
 type AuthState = {
   user: AuthUser | null;
@@ -23,7 +24,7 @@ function getUserFromToken(token: string): AuthUser | null {
     const payload = jwtDecode<TokenPayload>(token);
     const now = Math.floor(Date.now() / 1000);
 
-    if (payload.exp && payload.exp <= now) {
+    if (!Number.isFinite(payload.exp) || !payload.exp || payload.exp <= now) {
       return null;
     }
 
@@ -42,75 +43,56 @@ function getUserFromToken(token: string): AuthUser | null {
   }
 }
 
-function getTokenExpirationMs(token: string): number | null {
-  try {
-    const payload = jwtDecode<TokenPayload>(token);
-    return payload.exp ? payload.exp * 1000 : null;
-  } catch {
-    return null;
-  }
-}
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const token = getToken();
-
-    if (!token) {
-      setIsLoading(false);
-      return; // ⚠ No hay token → no hacemos fetch
-    }
-
-    // Si hay token, validamos la sesión
-    const userFromToken = getUserFromToken(token);
-    if (!userFromToken) {
-      clearToken();
-      setUser(null);
-      setIsLoading(false);
-      return;
-    }
-
-    setUser(userFromToken);
-
-    api<{ user: AuthUser }>("/api/me")
-      .then((d) => setUser(d.user))
-      .catch((e) => {
-        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-          clearToken();
-          setUser(null);
-        } else {
-          console.error("Fallo /api/me (NO cierro sesión):", e);
-        }
-      })
-      .finally(() => setIsLoading(false));
-  }, []);
-
-  useEffect(() => {
+    let active = true;
     const cerrarSesionExpirada = () => {
-      clearToken();
       setUser(null);
+      setIsLoading(false);
     };
-
     window.addEventListener(AUTH_EXPIRED_EVENT, cerrarSesionExpirada);
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, cerrarSesionExpirada);
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-
     const token = getToken();
-    const expiraEn = token ? getTokenExpirationMs(token) : null;
-    const espera = expiraEn ? Math.max(expiraEn - Date.now(), 0) : 0;
-
-    const timer = window.setTimeout(() => {
-      clearToken();
-      setUser(null);
-    }, espera);
-
-    return () => window.clearTimeout(timer);
-  }, [user]);
+    const stopWatching = watchSession(() => {
+      const current = getToken();
+      if (!current || !getUserFromToken(current)) {
+        expireSession();
+      } else {
+        setUser(getUserFromToken(current));
+      }
+    });
+    // Permite que se instalen las suscripciones antes de validar el estado inicial.
+    const initialTimer = window.setTimeout(async () => {
+      if (!active) return;
+      if (!token) {
+        setIsLoading(false);
+        return;
+      }
+      const initialUser = getUserFromToken(token);
+      if (!initialUser) {
+        expireSession();
+        return;
+      }
+      setUser(initialUser);
+      setIsLoading(false);
+      try {
+        const result = await api<{ user: AuthUser }>("/api/me");
+        if (active && getToken() === token && getUserFromToken(token)) setUser(result.user);
+      } catch (error) {
+        if (!active || getToken() !== token) return;
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) expireSession();
+        else console.error("No se pudo validar la sesión:", error);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(initialTimer);
+      stopWatching();
+      window.removeEventListener(AUTH_EXPIRED_EVENT, cerrarSesionExpirada);
+    };
+  }, []);
 
   async function login(u: string, p: string) {
     const data = await api<LoginResponse>("/api/login", {
@@ -120,11 +102,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     setToken(data.access_token);
+    sessionStorage.removeItem(SESSION_EXPIRED_KEY);
     setUser(data.user);
   }
 
   function logout() {
     clearToken();
+    sessionStorage.removeItem(SESSION_EXPIRED_KEY);
     setUser(null);
   }
 
