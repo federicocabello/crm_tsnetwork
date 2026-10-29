@@ -1201,54 +1201,57 @@ def buscar_telefono():
         return jsonify({"existe": False}), 200
 
 @app.post("/api/nuevo-registro/camaras/tiene/existente")
+@jwt_required()
 def nuevo_registro_camaras_tiene_existente():
     data = request.get_json(silent=True) or {}
-    datos = data.get("datos")
-    current_user = data.get("user")["id"]
-    
-    cursor = mysql.connection.cursor()
-    id_cliente = data.get("clienteSeleccionado")["id"]
-    
-    telefono = re.sub(r'\D', '', data.get("clienteSeleccionado")["telefono"])
-    
-    tipo = "internet" if data.get("tipoRegistro") == "internet" else 'camaras-tiene-existente-'+data.get("opcionTipoInstalacion")
+    datos = data.get("datos") or {}
+    cliente = data.get("clienteSeleccionado") or {}
+    current_user = usuario_id_cotizacion()
+    if not current_user:
+        return jsonify({"error": "La sesión no contiene un usuario válido. Inicia sesión nuevamente."}), 401
+    if not cliente.get("id") or not datos.get("fecha") or not data.get("hora"):
+        return jsonify({"error": "Selecciona un cliente, la fecha y la hora de la visita."}), 400
+    es_internet = data.get("tipoRegistro") == "internet"
+    opcion = data.get("opcionTipoInstalacion")
+    if not es_internet and opcion not in ("instalacion", "soporte"):
+        return jsonify({"error": "Selecciona instalación o soporte."}), 400
+    telefono = re.sub(r'\D', '', str(cliente.get("telefono") or ""))
+    tipo = "internet" if es_internet else 'camaras-tiene-existente-' + opcion
     estado_cita = data.get("estadoCita") if data.get("tipoRegistro") == "internet" and data.get("estadoCita") else 1
-    cursor.execute("INSERT INTO citas (cliente, dia, hora, creador, tipo, estado, asignado, notas, telefono, domicilio) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", (id_cliente, datos["fecha"], data.get("hora"), current_user, tipo, estado_cita, datos["asignado"], data.get("notas").strip(), telefono, data.get("clienteSeleccionado")["domicilio"].strip().upper()))
-    id_cita = cursor.lastrowid
-    
-    if tipo == "camaras-tiene-existente-instalacion":
-        preguntas = data.get("preguntas")
-        if preguntas:
-            for pregunta, respuesta in preguntas.items():
+    cursor = mysql.connection.cursor()
+    try:
+        cursor.execute("INSERT INTO citas (cliente, dia, hora, creador, tipo, estado, asignado, notas, telefono, domicilio) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)", (cliente["id"], datos["fecha"], data.get("hora"), current_user, tipo, estado_cita, datos.get("asignado") or current_user, (data.get("notas") or "").strip(), telefono, (cliente.get("domicilio") or "").strip().upper()))
+        id_cita = cursor.lastrowid
+        if tipo == "camaras-tiene-existente-instalacion":
+            for pregunta, respuesta in (data.get("preguntas") or {}).items():
                 if respuesta not in [None, ""]:
                     cursor.execute("INSERT INTO citas_preguntas (cita, pregunta, respuesta) VALUES (%s, %s, %s)", (id_cita, pregunta, respuesta))
-    
-        presupuesto = data.get("presupuesto")
-        if presupuesto:
-            cursor.execute("INSERT INTO hojas (cita, tipo, descuento) VALUES (%s, 'instalación', %s)", (id_cita, max(float(presupuesto.get("descuento", 0) or 0), 0) if isinstance(presupuesto, dict) else 0))
-            id_hoja = cursor.lastrowid
-            
-            productos_insert = []
-            for producto, info in presupuesto.get("productos", presupuesto).items():
-                productos_insert.append((
-                    id_hoja,
-                    int(producto),
-                    int(info["cantidad"]),
-                    float(info["precioFinal"])
-                ))
-
-            cursor.executemany(
-                """
-                INSERT INTO hojas_productos (hoja, producto, cantidad, precio_final)
-                VALUES (%s, %s, %s, %s)
-                """,
-                productos_insert
-            )
-            guardar_version_cotizacion(cursor, id_hoja, current_user, "Cotización creada")
-    mysql.connection.commit()
-    cursor.close()
-
-    return jsonify({"status": "ok"})
+            presupuesto = data.get("presupuesto")
+            if presupuesto:
+                cursor.execute("INSERT INTO hojas (cita, tipo, descuento) VALUES (%s, 'instalación', %s)", (id_cita, max(float(presupuesto.get("descuento", 0) or 0), 0)))
+                id_hoja = cursor.lastrowid
+                productos_insert = [
+                    (id_hoja, int(producto), int(info["cantidad"]), float(info["precioFinal"]))
+                    for producto, info in presupuesto.get("productos", presupuesto).items()
+                    if int(info["cantidad"]) > 0
+                ]
+                cursor.executemany(
+                    "INSERT INTO hojas_productos (hoja, producto, cantidad, precio_final) VALUES (%s, %s, %s, %s)",
+                    productos_insert,
+                )
+                guardar_version_cotizacion(cursor, id_hoja, current_user, "Cotización creada")
+        mysql.connection.commit()
+        return jsonify({"status": "ok", "id_cita": id_cita}), 201
+    except (TypeError, ValueError, KeyError, AttributeError):
+        mysql.connection.rollback()
+        app.logger.exception("Datos inválidos al registrar cliente existente")
+        return jsonify({"error": "Revisa los datos del formulario y las cantidades y precios del presupuesto."}), 400
+    except Exception:
+        mysql.connection.rollback()
+        app.logger.exception("Error al registrar cliente existente")
+        return jsonify({"error": "No se pudo guardar el registro. Revisa el registro del servidor para conocer la causa."}), 500
+    finally:
+        cursor.close()
 
 @app.post("/api/configuracion/nuevo-estado")
 @jwt_required()

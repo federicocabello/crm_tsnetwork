@@ -7,7 +7,7 @@ import Cotizador from "./Cotizador";
 import "react-datepicker/dist/react-datepicker.css";
 import { useNavigate } from "react-router-dom";
 import { agendaDayClassName, dateKeyToDate, formatDateKey, isSelectableAgendaDate, isSundayKey } from "../utils/agendaFechas";
-import { getToken } from "../lib/api";
+import { api, getToken } from "../lib/api";
 
 type Cliente = {
   id: number;
@@ -233,12 +233,13 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
 
         const res = await fetch(`${API_URL}/api/citas/${idCita}/archivos`, {
           method: "POST",
+          headers: { Authorization: `Bearer ${getToken() || ""}` },
           body: formData,
         });
 
         if (!res.ok) {
           const error = await res.text();
-          console.error("Error de conexión subiendo archivos:", error);
+          throw new Error(`No se pudieron adjuntar los archivos (HTTP ${res.status}). ${error.slice(0, 150)}`);
         }
       };
   
@@ -265,28 +266,20 @@ export default function FormularioCamarasExistente({ tipoRegistro = "camaras" }:
           clienteSeleccionado: clienteSeleccionado,
           };
           try {
-          const response = await fetch(`${API_URL}/api/nuevo-registro/camaras/tiene/existente`, {
+          const data = await api<{ id_cita: number }>("/api/nuevo-registro/camaras/tiene/existente", {
               method: "POST",
-              headers: {
-              "Content-Type": "application/json",
-              },
               body: JSON.stringify(datosCompletos),
           });
-  
-          const data = await response.json();
-
-          if (response.ok) {
-            console.log("Formulario enviado correctamente");
-
-            if (data.id_cita) {
+          if (data.id_cita) {
+            try {
               await subirArchivos(data.id_cita);
+            } catch {
+              alert(`El registro ${data.id_cita} se guardó, pero los archivos no se pudieron subir. Puedes adjuntarlos desde la cita; no crees el registro nuevamente.`);
             }
-
-            navigate("/inicio");
-          } else {
-            console.log("Hubo un error al enviar el formulario", data);
           }
+          navigate("/inicio");
           } catch (error) {
+          alert(error instanceof Error ? error.message : "No se pudo enviar el formulario. Intenta nuevamente.");
           console.error("Error en la conexión con el backend", error);
           } finally {
           guardadoEnCurso.current = false;
