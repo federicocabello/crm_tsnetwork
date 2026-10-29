@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { LockKeyhole, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import { ApiError } from "../lib/api";
+import { ApiError, SESSION_EXPIRED_KEY } from "../lib/api";
 
 function Spinner() {
   return <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--border-strong)] border-t-white" />;
@@ -78,6 +78,11 @@ export default function Login() {
             <p className="mb-0 text-sm text-[var(--text-3)]">Ingresa tus credenciales para continuar.</p>
           </div>
 
+          {sessionStorage.getItem(SESSION_EXPIRED_KEY) && (
+            <div role="alert" className="mb-4 rounded-lg border border-orange-400 bg-orange-500/10 px-3.5 py-3 text-sm text-[var(--text-1)]">
+              Tu sesión venció o dejó de ser válida. Inicia sesión nuevamente para continuar.
+            </div>
+          )}
           {error && (
             <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
               {error}
