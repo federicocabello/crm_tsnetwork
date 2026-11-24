@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import CanvasDibujo from "./CanvasDibujo";
-import FirmaModal from "./FirmaModal";
+import FirmaModal, { type OptinData } from "./FirmaModal";
 
 interface ClienteInspeccionInfo {
   nombre: string;
@@ -350,7 +350,11 @@ export default function HojaInspeccion({
   };
 
   // Se ejecuta después de que el cliente firma
-  const handleSaveWithFirma = async (firmaBlob: Blob) => {
+  const handleSaveWithFirma = async (
+    firmaBlob: Blob,
+    fotoFile?: File,
+    optinData?: OptinData,
+  ) => {
     setShowFirmaModal(false);
     setSaving(true);
     try {
@@ -368,6 +372,15 @@ export default function HojaInspeccion({
         type: "image/png",
       });
       formData.append("firma", firmaFile);
+      if (fotoFile) {
+        formData.append("firma_foto", fotoFile);
+      }
+      if (optinData) {
+        formData.append("optin_name", optinData.nombre);
+        formData.append("optin_phone", optinData.telefono);
+        formData.append("optin_service", optinData.service ? "1" : "0");
+        formData.append("optin_promo", optinData.promo ? "1" : "0");
+      }
 
       const res = await authFetch(`${API_URL}/api/inspeccion/${idCita}`, {
         method: "POST",
@@ -724,6 +737,7 @@ export default function HojaInspeccion({
         <FirmaModal
           onConfirm={handleSaveWithFirma}
           onCancel={() => setShowFirmaModal(false)}
+          cliente={cliente}
         />
       )}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-0 backdrop-blur-sm sm:p-4">

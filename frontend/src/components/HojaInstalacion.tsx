@@ -17,7 +17,7 @@ import {
   History,
   Sparkles,
 } from "lucide-react";
-import FirmaModal from "./FirmaModal";
+import FirmaModal, { type OptinData } from "./FirmaModal";
 
 interface ClienteInstalacionInfo {
   nombre: string;
@@ -106,9 +106,14 @@ const appendNewNote = (existingNotes: string, newText: string): string => {
 
 const parseNotesHistory = (rawNotes: string): NotaEntry[] => {
   if (!rawNotes || !rawNotes.trim()) return [];
-  const chunks = rawNotes.split(/\n\s*---\s*\n/).map((c) => c.trim()).filter(Boolean);
+  const chunks = rawNotes
+    .split(/\n\s*---\s*\n/)
+    .map((c) => c.trim())
+    .filter(Boolean);
   return chunks.map((chunk, idx) => {
-    const match = chunk.match(/^(\[\d{1,2}\/\d{1,2}\/\d{4}[^\]]*\])\s*\n?([\s\S]*)$/);
+    const match = chunk.match(
+      /^(\[\d{1,2}\/\d{1,2}\/\d{4}[^\]]*\])\s*\n?([\s\S]*)$/,
+    );
     if (match) {
       return {
         id: idx,
@@ -150,8 +155,11 @@ export default function HojaInstalacion({
   const [citaTipo, setCitaTipo] = useState<string>("");
   const [notas, setNotas] = useState<string>("");
   const [nuevaNota, setNuevaNota] = useState<string>("");
-  const [modoEdicionCompleta, setModoEdicionCompleta] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<"materiales" | "notas">("materiales");
+  const [modoEdicionCompleta, setModoEdicionCompleta] =
+    useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<"materiales" | "notas">(
+    "materiales",
+  );
 
   const bloqueada = false;
 
@@ -160,12 +168,13 @@ export default function HojaInstalacion({
       try {
         setLoading(true);
 
-        const [resProductos, resCotizacion, resPlanPago, resInspeccion] = await Promise.all([
-          authFetch(`${API_URL}/api/productos`),
-          authFetch(`${API_URL}/api/cotizacion/${idHoja}`),
-          authFetch(`${API_URL}/api/clientes/pagos/${idCita}`),
-          authFetch(`${API_URL}/api/inspeccion/${idCita}`).catch(() => null),
-        ]);
+        const [resProductos, resCotizacion, resPlanPago, resInspeccion] =
+          await Promise.all([
+            authFetch(`${API_URL}/api/productos`),
+            authFetch(`${API_URL}/api/cotizacion/${idHoja}`),
+            authFetch(`${API_URL}/api/clientes/pagos/${idCita}`),
+            authFetch(`${API_URL}/api/inspeccion/${idCita}`).catch(() => null),
+          ]);
 
         if (resProductos.ok) {
           const dataProductos = await resProductos.json();
@@ -196,7 +205,7 @@ export default function HojaInstalacion({
           if (dataCotizacion.notas) {
             setNotas(dataCotizacion.notas);
           }
-          
+
           if (dataCotizacion.cita_tipo) {
             setCitaTipo(dataCotizacion.cita_tipo);
             setFiltroCategoria(categoriaDesdeCita(dataCotizacion.cita_tipo));
@@ -271,7 +280,9 @@ export default function HojaInstalacion({
     const producto = productos.find((p) => p.id === Number(selectedProducto));
     if (!producto) return;
 
-    const existingIndex = items.findIndex((item) => item.producto_id === producto.id);
+    const existingIndex = items.findIndex(
+      (item) => item.producto_id === producto.id,
+    );
     if (existingIndex >= 0) {
       const newItems = [...items];
       newItems[existingIndex] = {
@@ -343,7 +354,11 @@ export default function HojaInstalacion({
     setCargadoDeInspeccion(false);
   };
 
-  const buildFormData = (firmaBlob?: Blob, fotoFile?: File) => {
+  const buildFormData = (
+    firmaBlob?: Blob,
+    fotoFile?: File,
+    optinData?: OptinData,
+  ) => {
     const notasFinal = appendNewNote(notas, nuevaNota);
     const formData = new FormData();
     formData.append(
@@ -361,10 +376,19 @@ export default function HojaInstalacion({
     formData.append("notas", notasFinal);
 
     if (firmaBlob) {
-      formData.append("firma", new File([firmaBlob], "firma.png", { type: "image/png" }));
+      formData.append(
+        "firma",
+        new File([firmaBlob], "firma.png", { type: "image/png" }),
+      );
     }
     if (fotoFile) {
       formData.append("firma_foto", fotoFile);
+    }
+    if (optinData) {
+      formData.append("optin_name", optinData.nombre);
+      formData.append("optin_phone", optinData.telefono);
+      formData.append("optin_service", optinData.service ? "1" : "0");
+      formData.append("optin_promo", optinData.promo ? "1" : "0");
     }
 
     return { formData, notasFinal };
@@ -374,7 +398,9 @@ export default function HojaInstalacion({
     const data = await res.json().catch(() => ({}));
     if (res.status === 409 && Array.isArray(data.productos)) {
       const detalleStock = data.productos
-        .map((p: any) => `${p.descrip}: stock ${p.stock}, requerido ${p.cantidad}`)
+        .map(
+          (p: any) => `${p.descrip}: stock ${p.stock}, requerido ${p.cantidad}`,
+        )
         .join("\n");
       return `${data.error || "Stock insuficiente"}\n\n${detalleStock}`;
     }
@@ -387,10 +413,13 @@ export default function HojaInstalacion({
     setSaving(true);
     try {
       const { formData, notasFinal } = buildFormData();
-      const res = await authFetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
-        method: "POST",
-        body: formData,
-      });
+      const res = await authFetch(
+        `${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
 
       if (res.ok) {
         setNotas(notasFinal);
@@ -408,15 +437,26 @@ export default function HojaInstalacion({
     }
   };
 
-  const handleSaveWithFirma = async (firmaBlob: Blob, fotoFile?: File) => {
+  const handleSaveWithFirma = async (
+    firmaBlob: Blob,
+    fotoFile?: File,
+    optinData?: OptinData,
+  ) => {
     setShowFirmaModal(false);
     setSaving(true);
     try {
-      const { formData, notasFinal } = buildFormData(firmaBlob, fotoFile);
-      const res = await authFetch(`${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`, {
-        method: "POST",
-        body: formData,
-      });
+      const { formData, notasFinal } = buildFormData(
+        firmaBlob,
+        fotoFile,
+        optinData,
+      );
+      const res = await authFetch(
+        `${API_URL}/api/cotizaciones/${idHoja}/firma-instalacion`,
+        {
+          method: "POST",
+          body: formData,
+        },
+      );
 
       if (res.ok) {
         setNotas(notasFinal);
@@ -461,7 +501,9 @@ export default function HojaInstalacion({
       return `${month}/${day}/${year}`;
     }
 
-    const rfcMatch = textValue.match(/^[A-Za-z]{3},\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/);
+    const rfcMatch = textValue.match(
+      /^[A-Za-z]{3},\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})/,
+    );
     if (rfcMatch) {
       const [, day, monthName, year] = rfcMatch;
       const monthMap: Record<string, string> = {
@@ -485,7 +527,6 @@ export default function HojaInstalacion({
     return textValue;
   };
 
-
   const normalizePdfProductName = (value: string) =>
     value
       .normalize("NFD")
@@ -504,26 +545,30 @@ export default function HojaInstalacion({
     hiddenPdfProductNames.has(normalizePdfProductName(productName));
   const handleDownloadPdf = () => {
     if (!firmaUrl || items.length === 0) {
-      alert("Para descargar el PDF, la hoja debe tener productos y firma guardados.");
+      alert(
+        "Para descargar el PDF, la hoja debe tener productos y firma guardados.",
+      );
       return;
     }
 
     const firmaPdfUrl = firmaUrl;
 
-    const mapaSection = (dibujoUrl && dibujoUrl.trim() !== "")
-      ? `<section class="section avoid-break">
+    const mapaSection =
+      dibujoUrl && dibujoUrl.trim() !== ""
+        ? `<section class="section avoid-break">
               <h2>Mapa / croquis de instalaci&oacute;n</h2>
               <div class="mapa"><img src="${escapePdfHtml(dibujoUrl)}" /></div>
             </section>`
-      : "";
+        : "";
 
     const currentNotas = appendNewNote(notas, nuevaNota);
-    const notasSection = (currentNotas && currentNotas.trim() !== "")
-      ? `<section class="section avoid-break">
+    const notasSection =
+      currentNotas && currentNotas.trim() !== ""
+        ? `<section class="section avoid-break">
               <h2>Notas / Observaciones</h2>
               <div style="background:#f9fafb; border:1px solid #d1d5db; padding:10px; border-radius:4px; white-space:pre-wrap; font-size:11px; color:#374151; line-height:1.4;">${escapePdfHtml(currentNotas)}</div>
             </section>`
-      : "";
+        : "";
 
     const rows = items
       .filter((item) => !shouldHideProductInPdf(item.producto_descrip))
@@ -532,7 +577,9 @@ export default function HojaInstalacion({
           `<tr>` +
           `<td class="idx">${escapePdfHtml(index + 1)}</td>` +
           `<td class="product">${escapePdfHtml(item.producto_descrip)}${
-            item.detalle ? `<div class="detail">${escapePdfHtml(item.detalle)}</div>` : ""
+            item.detalle
+              ? `<div class="detail">${escapePdfHtml(item.detalle)}</div>`
+              : ""
           }</td>` +
           `<td class="qty">${escapePdfHtml(item.cantidad)}</td>` +
           `</tr>`,
@@ -545,17 +592,19 @@ export default function HojaInstalacion({
       0,
     );
     const totalPlanPago =
-      Number(planPago?.total || 0) || Number(planPago?.enganche || 0) + totalCuotasPlanPago;
+      Number(planPago?.total || 0) ||
+      Number(planPago?.enganche || 0) + totalCuotasPlanPago;
     const enganchePlanPago = Number(planPago?.enganche || 0);
-    const enganchePlanPagoRow = enganchePlanPago > 0
-      ? `<tr>` +
+    const enganchePlanPagoRow =
+      enganchePlanPago > 0
+        ? `<tr>` +
           `<td class="idx">E</td>` +
           `<td>${escapePdfHtml(formatDatePdf(planPago?.fecha_enganche || ""))}</td>` +
           `<td>${escapePdfHtml(planPago?.metodo_enganche || "-")}</td>` +
           `<td class="money">${escapePdfHtml(formatCurrencyPdf(enganchePlanPago))}</td>` +
           `<td class="status">Enganche pagado</td>` +
-        `</tr>`
-      : "";
+          `</tr>`
+        : "";
     const cuotasPlanPagoRows = cuotasPlanPago
       .map(
         (cuota, index) =>
@@ -613,8 +662,15 @@ export default function HojaInstalacion({
       return;
     }
 
-    const isInstalacion = ["camarasdesdecero", "camaras-tiene-nuevo-instalacion", "camaras-tiene-existente-instalacion"].includes(citaTipo);
-    const isSoporte = ["camaras-tiene-existente-soporte", "camaras-tiene-nuevo-soporte"].includes(citaTipo);
+    const isInstalacion = [
+      "camarasdesdecero",
+      "camaras-tiene-nuevo-instalacion",
+      "camaras-tiene-existente-instalacion",
+    ].includes(citaTipo);
+    const isSoporte = [
+      "camaras-tiene-existente-soporte",
+      "camaras-tiene-nuevo-soporte",
+    ].includes(citaTipo);
 
     const checkboxInstalacion = isInstalacion ? "✔️" : "";
     const checkboxSoporte = isSoporte ? "✔️" : "";
@@ -925,6 +981,7 @@ export default function HojaInstalacion({
           onCancel={() => setShowFirmaModal(false)}
           showLeyenda={true}
           requirePhoto={false}
+          cliente={cliente}
         />
       )}
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-0 backdrop-blur-sm sm:p-4">
@@ -953,8 +1010,13 @@ export default function HojaInstalacion({
           {/* Banner informativo cuando tiene firma */}
           {firmaUrl && (
             <div className="bg-emerald-500/10 border-b border-emerald-500/30 px-4 py-2 flex items-center gap-2 shrink-0">
-              <span className="text-emerald-400 text-xs font-bold uppercase tracking-wider">✅ Hoja firmada</span>
-              <span className="text-emerald-400/60 text-xs">Puedes modificar materiales y notas. La firma no se puede cambiar.</span>
+              <span className="text-emerald-400 text-xs font-bold uppercase tracking-wider">
+                ✅ Hoja firmada
+              </span>
+              <span className="text-emerald-400/60 text-xs">
+                Puedes modificar materiales y notas. La firma no se puede
+                cambiar.
+              </span>
             </div>
           )}
 
@@ -1002,24 +1064,24 @@ export default function HojaInstalacion({
                         Agregar material
                       </p>
                       <div className="flex gap-1">
-                        {(["internet", "camaras", "todos"] as FiltroCategoria[]).map(
-                          (categoria) => (
-                            <button
-                              key={categoria}
-                              type="button"
-                              onClick={() => {
-                                setFiltroCategoria(categoria);
-                                setSelectedProducto("");
-                              }}
-                              className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize ${
-                                filtroCategoria === categoria
-                                  ? "bg-green-600 text-white"
-                                  : "bg-zinc-800 text-white/60 hover:text-white"
-                              }`}>
-                              {categoria === "camaras" ? "Cámaras" : categoria}
-                            </button>
-                          ),
-                        )}
+                        {(
+                          ["internet", "camaras", "todos"] as FiltroCategoria[]
+                        ).map((categoria) => (
+                          <button
+                            key={categoria}
+                            type="button"
+                            onClick={() => {
+                              setFiltroCategoria(categoria);
+                              setSelectedProducto("");
+                            }}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold capitalize ${
+                              filtroCategoria === categoria
+                                ? "bg-green-600 text-white"
+                                : "bg-zinc-800 text-white/60 hover:text-white"
+                            }`}>
+                            {categoria === "camaras" ? "Cámaras" : categoria}
+                          </button>
+                        ))}
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-white/60 mb-1">
@@ -1028,7 +1090,9 @@ export default function HojaInstalacion({
                         <select
                           value={selectedProducto}
                           onChange={(e) =>
-                            setSelectedProducto(e.target.value ? Number(e.target.value) : "")
+                            setSelectedProducto(
+                              e.target.value ? Number(e.target.value) : "",
+                            )
                           }
                           className="w-full bg-zinc-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-green-500/50">
                           <option value="">Selecciona un producto...</option>
@@ -1048,7 +1112,9 @@ export default function HojaInstalacion({
                             type="number"
                             min="1"
                             value={cantidad}
-                            onChange={(e) => setCantidad(Number(e.target.value))}
+                            onChange={(e) =>
+                              setCantidad(Number(e.target.value))
+                            }
                             className="w-full bg-zinc-900 border border-white/10 rounded-xl px-2 py-2 text-xs text-white focus:outline-none focus:border-green-500/50 text-center"
                           />
                         </div>
@@ -1061,7 +1127,9 @@ export default function HojaInstalacion({
                             value={detalle}
                             maxLength={255}
                             onChange={(e) => setDetalle(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleAddItem()}
+                            onKeyDown={(e) =>
+                              e.key === "Enter" && handleAddItem()
+                            }
                             placeholder="Color, largo, ubicación, etc."
                             className="w-full bg-zinc-900 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-green-500/50"
                           />
@@ -1099,9 +1167,13 @@ export default function HojaInstalacion({
                     {items.length === 0 ? (
                       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-white/30 border border-dashed border-white/10 rounded-2xl bg-zinc-950/20">
                         <PackageSearch className="w-12 h-12 mb-3 opacity-30 text-green-400" />
-                        <p className="text-sm font-semibold text-white/60">No hay materiales cargados</p>
+                        <p className="text-sm font-semibold text-white/60">
+                          No hay materiales cargados
+                        </p>
                         <p className="text-xs text-white/40 mt-1 max-w-xs">
-                          Selecciona un producto del panel izquierdo y presiona "Agregar material" para incluirlo en la hoja de instalación.
+                          Selecciona un producto del panel izquierdo y presiona
+                          "Agregar material" para incluirlo en la hoja de
+                          instalación.
                         </p>
                       </div>
                     ) : (
@@ -1124,7 +1196,9 @@ export default function HojaInstalacion({
                                   min="1"
                                   value={item.cantidad}
                                   onChange={(e) =>
-                                    handleUpdateItem(index, { cantidad: Number(e.target.value) })
+                                    handleUpdateItem(index, {
+                                      cantidad: Number(e.target.value),
+                                    })
                                   }
                                   className="w-full bg-zinc-950 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white text-center focus:outline-none focus:border-green-500/50 font-bold"
                                 />
@@ -1137,7 +1211,9 @@ export default function HojaInstalacion({
                               </p>
                               {bloqueada ? (
                                 item.detalle && (
-                                  <p className="text-white/50 text-[11px] italic">{item.detalle}</p>
+                                  <p className="text-white/50 text-[11px] italic">
+                                    {item.detalle}
+                                  </p>
                                 )
                               ) : (
                                 <input
@@ -1145,7 +1221,9 @@ export default function HojaInstalacion({
                                   value={item.detalle}
                                   maxLength={255}
                                   onChange={(e) =>
-                                    handleUpdateItem(index, { detalle: e.target.value })
+                                    handleUpdateItem(index, {
+                                      detalle: e.target.value,
+                                    })
                                   }
                                   placeholder="Detalle (opcional)"
                                   className="w-full bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 text-[11px] text-white focus:outline-none focus:border-green-500/50"
@@ -1179,15 +1257,21 @@ export default function HojaInstalacion({
                       </p>
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-green-500/20 text-green-400 border border-green-500/30">
                         {parseNotesHistory(notas).length}{" "}
-                        {parseNotesHistory(notas).length === 1 ? "nota" : "notas"}
+                        {parseNotesHistory(notas).length === 1
+                          ? "nota"
+                          : "notas"}
                       </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setModoEdicionCompleta(!modoEdicionCompleta)}
+                      onClick={() =>
+                        setModoEdicionCompleta(!modoEdicionCompleta)
+                      }
                       className="flex items-center gap-1.5 text-xs text-white/60 hover:text-white bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1 rounded-lg border border-white/10 transition-colors">
                       <Edit3 className="w-3.5 h-3.5 text-green-400" />
-                      {modoEdicionCompleta ? "Volver a vista organizada" : "Editar historial completo"}
+                      {modoEdicionCompleta
+                        ? "Volver a vista organizada"
+                        : "Editar historial completo"}
                     </button>
                   </div>
 
@@ -1197,7 +1281,9 @@ export default function HojaInstalacion({
                       <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 text-xs text-amber-300/90 flex items-center gap-2">
                         <Sparkles className="w-4 h-4 shrink-0 text-amber-400" />
                         <span>
-                          Modo de edición directa. Puedes modificar o corregir el texto completo del historial. Cada nota se separa con <code>---</code>.
+                          Modo de edición directa. Puedes modificar o corregir
+                          el texto completo del historial. Cada nota se separa
+                          con <code>---</code>.
                         </span>
                       </div>
                       <textarea
@@ -1222,9 +1308,13 @@ export default function HojaInstalacion({
                         {parseNotesHistory(notas).length === 0 ? (
                           <div className="flex-1 flex flex-col items-center justify-center p-4 text-center text-white/40">
                             <StickyNote className="w-10 h-10 mb-2 opacity-25 text-green-400" />
-                            <p className="text-xs font-semibold text-white/60">No hay notas registradas</p>
+                            <p className="text-xs font-semibold text-white/60">
+                              No hay notas registradas
+                            </p>
                             <p className="text-[11px] text-white/40 mt-1 max-w-xs">
-                              Escribe una nueva nota en el panel contiguo. Al guardar, se registrará con la fecha del día actual.
+                              Escribe una nueva nota en el panel contiguo. Al
+                              guardar, se registrará con la fecha del día
+                              actual.
                             </p>
                           </div>
                         ) : (
@@ -1260,7 +1350,8 @@ export default function HojaInstalacion({
                           </span>
                         </div>
                         <p className="text-[11px] text-white/50 mb-2 leading-tight">
-                          Escribe las observaciones de hoy. Se anexará automáticamente con la fecha al guardar.
+                          Escribe las observaciones de hoy. Se anexará
+                          automáticamente con la fecha al guardar.
                         </p>
                         <textarea
                           value={nuevaNota}
@@ -1271,7 +1362,9 @@ export default function HojaInstalacion({
                         />
                         <div className="mt-2.5 pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-white/40">
                           <span>Se guardará al pulsar:</span>
-                          <span className="font-semibold text-green-400">"Guardar Cambios"</span>
+                          <span className="font-semibold text-green-400">
+                            "Guardar Cambios"
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -1302,39 +1395,37 @@ export default function HojaInstalacion({
                   <button
                     type="button"
                     onClick={() => setShowFotoModal(true)}
-                    className="ml-2 text-xs font-semibold text-blue-400 hover:text-blue-300 underline"
-                  >
+                    className="ml-2 text-xs font-semibold text-blue-400 hover:text-blue-300 underline">
                     Ver foto
                   </button>
                   {showFotoModal && (
-                    <div 
+                    <div
                       className="fixed inset-0 bg-black/90 flex items-center justify-center z-[100]"
                       role="dialog"
                       aria-modal="true"
                       aria-label="Foto del cliente"
-                      onClick={() => setShowFotoModal(false)}
-                    >
-                      <div className="relative w-full max-w-4xl max-h-screen p-4 flex flex-col items-center justify-center" onClick={(e) => e.stopPropagation()}>
+                      onClick={() => setShowFotoModal(false)}>
+                      <div
+                        className="relative w-full max-w-4xl max-h-screen p-4 flex flex-col items-center justify-center"
+                        onClick={(e) => e.stopPropagation()}>
                         <div className="absolute top-4 right-4 flex gap-2">
-                          <a 
-                            href={firmaFotoUrl} 
+                          <a
+                            href={firmaFotoUrl}
                             download={fotoClienteDownloadName}
                             className="bg-zinc-800/80 hover:bg-zinc-700 p-2 rounded-full text-white backdrop-blur-sm transition-colors"
-                            title="Descargar foto"
-                          >
+                            title="Descargar foto">
                             <Download className="w-5 h-5" />
                           </a>
-                          <button 
+                          <button
                             onClick={() => setShowFotoModal(false)}
-                            className="bg-zinc-800/80 hover:bg-zinc-700 p-2 rounded-full text-white backdrop-blur-sm transition-colors"
-                          >
+                            className="bg-zinc-800/80 hover:bg-zinc-700 p-2 rounded-full text-white backdrop-blur-sm transition-colors">
                             <X className="w-5 h-5" />
                           </button>
                         </div>
-                        <img 
-                          src={firmaFotoUrl} 
-                          alt="Foto del cliente (Pantalla completa)" 
-                          className="max-h-[85vh] max-w-full object-contain rounded-lg shadow-2xl" 
+                        <img
+                          src={firmaFotoUrl}
+                          alt="Foto del cliente (Pantalla completa)"
+                          className="max-h-[85vh] max-w-full object-contain rounded-lg shadow-2xl"
                         />
                       </div>
                     </div>
@@ -1353,7 +1444,11 @@ export default function HojaInstalacion({
             <button
               onClick={handleDownloadPdf}
               disabled={loading || !puedeDescargarPdf}
-              title={puedeDescargarPdf ? "Descargar PDF" : "Requiere productos y firma"}
+              title={
+                puedeDescargarPdf
+                  ? "Descargar PDF"
+                  : "Requiere productos y firma"
+              }
               className="flex-1 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors">
               <Download className="w-4 h-4" />
               PDF
