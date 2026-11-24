@@ -2,7 +2,7 @@ from flask import Flask, jsonify, send_file, send_from_directory
 from flask_mysqldb import MySQL
 from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager, get_jwt, get_jwt_identity, jwt_required
-import io, os, re, json, html, unicodedata, secrets
+import io, os, re, json, html, unicodedata, secrets, urllib.request, threading
 from flask_cors import CORS
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -77,6 +77,120 @@ jwt = JWTManager(app)
 mysql = MySQL(app)
 registrar_rutas_tareas_programadas(app, mysql)
 registrar_rutas_facturacion(app, mysql)
+
+def procesar_sms_optin(mysql_conn, cliente_id, cita_id, hoja_id, tipo, optin_name, optin_phone, optin_service, optin_promo, request_obj):
+    """
+    Registra la autorización de opt-in SMS (10DLC) en la base de datos y
+    la sincroniza de forma asíncrona con el endpoint optin.php (FusionPBX).
+    """
+    try:
+        nombre = (optin_name or "").strip()
+        telefono = (optin_phone or "").strip()
+        if not nombre or not telefono:
+            return
+
+        digits = re.sub(r"\D", "", telefono)
+        if len(digits) == 11 and digits.startswith("1"):
+            digits = digits[1:]
+        if len(digits) != 10:
+            return
+
+        service_bool = bool(optin_service)
+        promo_bool = bool(optin_promo)
+
+        ip = (
+            request_obj.headers.get("CF-Connecting-IP")
+            or request_obj.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            or request_obj.remote_addr
+            or ""
+        )
+        user_agent = (request_obj.headers.get("User-Agent") or "")[:300]
+
+        txt = []
+        if service_bool:
+            txt.append(
+                "SERVICE: I agree to receive text messages from TS Network (REHDER INVESTMENT LLC) at the mobile number provided about my service, installation and appointment confirmations, technical support, service outages, and billing and payment reminders. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out at any time, or HELP for help. Consent is not a condition of purchase."
+            )
+        if promo_bool:
+            txt.append(
+                "PROMO: I also agree to receive occasional promotional text messages from TS Network about internet and security camera plans. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase."
+            )
+        consent_text = "\n".join(txt)
+
+        cursor = mysql_conn.cursor()
+        cursor.execute(
+            """
+            CREATE TABLE IF NOT EXISTS clientes_sms_optin (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                cliente_id INT NULL,
+                cita_id INT NULL,
+                hoja_id INT NULL,
+                tipo VARCHAR(50) NOT NULL,
+                nombre VARCHAR(150) NOT NULL,
+                telefono VARCHAR(30) NOT NULL,
+                consent_service TINYINT(1) NOT NULL DEFAULT 1,
+                consent_promo TINYINT(1) NOT NULL DEFAULT 0,
+                consent_text TEXT NOT NULL,
+                ip VARCHAR(50) NULL,
+                user_agent VARCHAR(300) NULL,
+                fecha DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_cliente (cliente_id),
+                INDEX idx_cita (cita_id),
+                INDEX idx_telefono (telefono)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+            """
+        )
+        cursor.execute(
+            """
+            INSERT INTO clientes_sms_optin 
+            (cliente_id, cita_id, hoja_id, tipo, nombre, telefono, consent_service, consent_promo, consent_text, ip, user_agent, fecha)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+            """,
+            (
+                cliente_id,
+                cita_id,
+                hoja_id,
+                tipo,
+                nombre,
+                digits,
+                1 if service_bool else 0,
+                1 if promo_bool else 0,
+                consent_text,
+                ip,
+                user_agent,
+            ),
+        )
+        cursor.close()
+
+        def _sync_optin():
+            try:
+                payload = json.dumps(
+                    {
+                        "name": nombre,
+                        "phone": digits,
+                        "service": service_bool,
+                        "promo": promo_bool,
+                    }
+                ).encode("utf-8")
+                target_url = os.getenv("OPTIN_API_URL", "https://app.txsales.net/optin.php")
+                req = urllib.request.Request(
+                    target_url,
+                    data=payload,
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": "https://tsnetwork.us",
+                        "User-Agent": user_agent or "CRM-TSNetwork",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    pass
+            except Exception as sync_err:
+                print(f"[Optin Sync Warning] Error al sincronizar con optin.php: {sync_err}")
+
+        threading.Thread(target=_sync_optin, daemon=True).start()
+
+    except Exception as e:
+        print(f"[Optin Error] Fallo al procesar opt-in: {e}")
 
 def table_has_column(table_name, column_name):
     cursor = mysql.connection.cursor()
@@ -2596,6 +2710,27 @@ def guardar_firma_instalacion_con_materiales(id_hoja):
                         (firma_path, id_hoja)
                     )
 
+                optin_name = request.form.get("optin_name")
+                optin_phone = request.form.get("optin_phone")
+                optin_service = request.form.get("optin_service") in ("1", "true", "True", True, 1)
+                optin_promo = request.form.get("optin_promo") in ("1", "true", "True", True, 1)
+                if optin_name and optin_phone:
+                    cursor.execute("SELECT cliente FROM citas WHERE id = %s", (id_cita,))
+                    c_row = cursor.fetchone() or {}
+                    cliente_id = c_row.get("cliente")
+                    procesar_sms_optin(
+                        mysql.connection,
+                        cliente_id,
+                        id_cita,
+                        id_hoja,
+                        "instalacion",
+                        optin_name,
+                        optin_phone,
+                        optin_service,
+                        optin_promo,
+                        request,
+                    )
+
         mysql.connection.commit()
 
         return jsonify({
@@ -3760,7 +3895,8 @@ def guardar_inspeccion(id_cita):
             cursor.execute("UPDATE hojas_inspeccion SET notas = %s WHERE id = %s", (notas or None, inspeccion_id))
             
         carpeta = os.path.join(UPLOADS_DIR, f"cita_{id_cita}")
-        os.makedirs(carpeta, exist_ok=True)
+        if archivo_dibujo or archivo_firma:
+            os.makedirs(carpeta, exist_ok=True)
 
         # Process drawing upload if exists or delete if requested
         eliminar_dibujo = request.form.get("eliminar_dibujo") == "true"
@@ -3785,6 +3921,27 @@ def guardar_inspeccion(id_cita):
                 archivo_firma.save(os.path.join(carpeta, nombre_final_firma))
                 firma_path = f"/uploads/cita_{id_cita}/{nombre_final_firma}"
                 cursor.execute("UPDATE hojas_inspeccion SET firma = %s WHERE id = %s", (firma_path, inspeccion_id))
+
+            optin_name = request.form.get("optin_name")
+            optin_phone = request.form.get("optin_phone")
+            optin_service = request.form.get("optin_service") in ("1", "true", "True", True, 1)
+            optin_promo = request.form.get("optin_promo") in ("1", "true", "True", True, 1)
+            if optin_name and optin_phone:
+                cursor.execute("SELECT cliente FROM citas WHERE id = %s", (id_cita,))
+                c_row = cursor.fetchone() or {}
+                cliente_id = c_row.get("cliente")
+                procesar_sms_optin(
+                    mysql.connection,
+                    cliente_id,
+                    id_cita,
+                    None,
+                    "inspeccion",
+                    optin_name,
+                    optin_phone,
+                    optin_service,
+                    optin_promo,
+                    request,
+                )
             
         cursor.execute("DELETE FROM hojas_inspeccion_items WHERE inspeccion_id = %s", (inspeccion_id,))
         

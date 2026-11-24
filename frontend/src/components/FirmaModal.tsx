@@ -1,11 +1,24 @@
 import { useRef, useState, useEffect } from "react";
-import { Camera, Check, PenLine, RotateCcw, X, ScrollText, ShieldCheck } from "lucide-react";
+import { Camera, Check, PenLine, RotateCcw, X, ScrollText, ShieldCheck, MessageSquare, AlertCircle } from "lucide-react";
+
+export interface OptinData {
+  nombre: string;
+  telefono: string;
+  service: boolean;
+  promo: boolean;
+}
+
+export interface ClienteFirmaInfo {
+  nombre?: string;
+  telefono?: string;
+}
 
 interface FirmaModalProps {
-  onConfirm: (firmaBlob: Blob, fotoFile?: File) => void;
+  onConfirm: (firmaBlob: Blob, fotoFile?: File, optin?: OptinData) => void;
   onCancel: () => void;
   showLeyenda?: boolean;
   requirePhoto?: boolean;
+  cliente?: ClienteFirmaInfo | null;
 }
 
 export default function FirmaModal({
@@ -13,6 +26,7 @@ export default function FirmaModal({
   onCancel,
   showLeyenda: _showLeyenda = false,
   requirePhoto = false,
+  cliente,
 }: FirmaModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -23,6 +37,17 @@ export default function FirmaModal({
   const [showPhoto, setShowPhoto] = useState(false);
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const [showTerminosModal, setShowTerminosModal] = useState(false);
+
+  // Opt-in 10DLC / SMS fields
+  const [nombre, setNombre] = useState(cliente?.nombre || "");
+  const [telefono, setTelefono] = useState(cliente?.telefono || "");
+  const [optinService, setOptinService] = useState(true);
+  const [optinPromo, setOptinPromo] = useState(false);
+
+  useEffect(() => {
+    if (cliente?.nombre && !nombre) setNombre(cliente.nombre);
+    if (cliente?.telefono && !telefono) setTelefono(cliente.telefono);
+  }, [cliente]);
 
   // Auto‑open file picker (front camera) when the user wants to add a photo
   useEffect(() => {
@@ -133,7 +158,23 @@ export default function FirmaModal({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const phoneDigits = telefono.replace(/\D/g, "").replace(/^1(\d{10})$/, "$1");
+  const isPhoneValid = phoneDigits.length === 10;
+  const isNombreValid = nombre.trim().length >= 3;
+
   const handleConfirm = () => {
+    if (!optinService) {
+      alert("Debe aceptar la recepción de avisos de servicio y facturación (obligatorio mientras mantenga contratados nuestros servicios).");
+      return;
+    }
+    if (!isNombreValid) {
+      alert("Por favor ingrese el nombre completo del cliente (mínimo 3 caracteres).");
+      return;
+    }
+    if (!isPhoneValid) {
+      alert("Por favor ingrese un número de celular válido de 10 dígitos para el registro de mensajes.");
+      return;
+    }
     if (!aceptaTerminos) {
       alert("Debe confirmar que el cliente acepta los términos y condiciones antes de continuar.");
       setShowTerminosModal(true);
@@ -144,7 +185,14 @@ export default function FirmaModal({
     if (!canvas) return;
     canvas.toBlob(
       (blob) => {
-        if (blob) onConfirm(blob, fotoFile || undefined);
+        if (blob) {
+          onConfirm(blob, fotoFile || undefined, {
+            nombre: nombre.trim(),
+            telefono: phoneDigits,
+            service: optinService,
+            promo: optinPromo,
+          });
+        }
       },
       "image/png",
       0.95,
@@ -343,10 +391,10 @@ export default function FirmaModal({
 
       <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4">
         <div
-          className="flex max-h-[calc(100dvh-1rem)] w-full max-w-sm flex-col overflow-hidden rounded-xl bg-white/95 shadow-[var(--shadow-lg)] backdrop-blur-md sm:max-h-[95dvh] sm:max-w-md"
+          className="flex max-h-[calc(100dvh-1rem)] w-full max-w-md flex-col overflow-hidden rounded-xl bg-white/95 shadow-[var(--shadow-lg)] backdrop-blur-md sm:max-h-[95dvh] sm:max-w-2xl"
           style={{ animation: "fadeScaleIn 0.25s ease-out" }}>
           <div className="min-h-0 flex-1 overflow-y-auto p-3 overscroll-contain sm:p-4">
-            <div className="bg-gradient-to-r from-slate-800 to-slate-700 px-5 py-4 flex items-center justify-between">
+            <div className="bg-gradient-to-r from-slate-800 to-slate-700 px-5 py-4 flex items-center justify-between rounded-xl mb-3">
               <div className="flex items-center gap-3">
                 <div className="rounded-xl border border-white/15 bg-white/10 p-2">
                   <PenLine className="w-5 h-5 text-white" />
@@ -356,7 +404,7 @@ export default function FirmaModal({
                     Firma del Cliente
                   </h2>
                   <p className="mt-0.5 text-xs text-white/70">
-                    Firme para confirmar los trabajos a realizar
+                    Firme para confirmar los trabajos y autorizaciones del servicio
                   </p>
                 </div>
               </div>
@@ -367,7 +415,7 @@ export default function FirmaModal({
               </button>
             </div>
 
-            <div className="p-4 flex flex-col gap-3">
+            <div className="p-1 sm:p-2 flex flex-col gap-3">
               {requirePhoto && (
                 <div className="border border-yellow-300 bg-yellow-50 rounded-xl p-3 text-yellow-900 text-xs leading-relaxed">
                   <strong>Importante:</strong> Al firmar, también se capturará una
@@ -376,6 +424,124 @@ export default function FirmaModal({
                   instalación.
                 </div>
               )}
+
+              {/* Formulario de Autorización de Mensajes SMS (Opt-In 10DLC) */}
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 space-y-3 text-slate-800">
+                <div className="flex items-center gap-2 border-b border-blue-200/80 pb-2">
+                  <div className="p-1.5 bg-blue-600 text-white rounded-lg">
+                    <MessageSquare className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold text-blue-950 uppercase tracking-wide">
+                      Reciba avisos por mensaje de texto (SMS Opt-in)
+                    </h3>
+                    <p className="text-[11px] text-blue-700 leading-tight">
+                      Autorice a TS Network a enviarle mensajes sobre su servicio y facturación (10DLC / TCPA)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Nombre completo / Full name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={nombre}
+                      onChange={(e) => setNombre(e.target.value)}
+                      placeholder="Nombre del cliente"
+                      maxLength={120}
+                      className="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {!isNombreValid && nombre.length > 0 && (
+                      <p className="text-[10px] text-red-600 mt-0.5">Mínimo 3 caracteres</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Número de celular / Mobile number <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      value={telefono}
+                      onChange={(e) => setTelefono(e.target.value)}
+                      placeholder="956-555-0123"
+                      maxLength={20}
+                      className="w-full text-xs px-2.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    {!isPhoneValid && telefono.length > 0 && (
+                      <p className="text-[10px] text-red-600 mt-0.5">
+                        Debe ser un celular de 10 dígitos (actual: {phoneDigits.length})
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Casilla 1: Obligatoria mientras tengan servicios */}
+                <label
+                  className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer select-none transition-colors ${
+                    optinService ? "bg-white border-blue-300 shadow-sm" : "bg-red-50 border-red-300"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={optinService}
+                    onChange={(e) => setOptinService(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer accent-blue-600 shrink-0"
+                  />
+                  <div className="text-[11px] leading-relaxed text-slate-700 space-y-1">
+                    <div>
+                      <strong className="text-slate-900">Avisos de mi servicio y facturación.</strong>{" "}
+                      <span className="inline-block bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded text-[10px]">
+                        Obligatorio
+                      </span>
+                    </div>
+                    <p className="text-slate-600">
+                      Acepto recibir mensajes de texto de TS Network (REHDER INVESTMENT LLC) en este número sobre mi servicio, citas de instalación, soporte técnico, fallas de servicio y recordatorios de facturación y pago por falta de pago. La frecuencia varía. Pueden aplicar tarifas de mensajes y datos. Responda STOP para cancelar o HELP para ayuda. Obligatorio mientras mantenga activos nuestros servicios.
+                    </p>
+                    <p className="text-[10px] text-slate-500 italic">
+                      I agree to receive text messages from TS Network (REHDER INVESTMENT LLC) at the mobile number provided about my service, installation and appointment confirmations, technical support, service outages, and billing and payment reminders. Message frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out at any time, or HELP for help. Mandatory while having our services.
+                    </p>
+                  </div>
+                </label>
+
+                {!optinService && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[11px] flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+                    <span>Esta autorización es obligatoria para recibir facturas, citas y notificaciones mientras mantenga contratados nuestros servicios.</span>
+                  </div>
+                )}
+
+                {/* Casilla 2: Opcional (Propaganda / Publicidad) */}
+                <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 cursor-pointer select-none transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={optinPromo}
+                    onChange={(e) => setOptinPromo(e.target.checked)}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 cursor-pointer accent-blue-600 shrink-0"
+                  />
+                  <div className="text-[11px] leading-relaxed text-slate-700 space-y-1">
+                    <div>
+                      <strong className="text-slate-900">Promociones y publicidad.</strong>{" "}
+                      <span className="inline-block bg-slate-100 text-slate-600 font-semibold px-1.5 py-0.5 rounded text-[10px]">
+                        Opcional
+                      </span>
+                    </div>
+                    <p className="text-slate-600">
+                      También acepto recibir promociones ocasionales y publicidad por mensaje de texto sobre planes de internet y cámaras de seguridad. Responda STOP para cancelar. No es condición de compra.
+                    </p>
+                    <p className="text-[10px] text-slate-500 italic">
+                      I also agree to receive occasional promotional text messages from TS Network about internet and security camera plans. Message frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase.
+                    </p>
+                  </div>
+                </label>
+
+                <p className="text-[10px] text-slate-500 leading-tight">
+                  Al firmar y presionar «Confirmar y Guardar», su nombre y firma electrónica registran la fecha y hora de su autorización. No vendemos ni compartimos su número con terceros para marketing.
+                </p>
+              </div>
 
               {/* Confirmación de Términos y Condiciones */}
               <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center">
@@ -513,7 +679,14 @@ export default function FirmaModal({
               </button>
               <button
                 onClick={handleConfirm}
-                disabled={!hasFirma || !aceptaTerminos || (requirePhoto && !fotoFile)}
+                disabled={
+                  !hasFirma ||
+                  !aceptaTerminos ||
+                  !optinService ||
+                  !isNombreValid ||
+                  !isPhoneValid ||
+                  (requirePhoto && !fotoFile)
+                }
                 className="col-span-2 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/30 transition-all hover:from-emerald-400 hover:to-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-1">
                 <Check className="w-4 h-4" />
                 Confirmar y Guardar
