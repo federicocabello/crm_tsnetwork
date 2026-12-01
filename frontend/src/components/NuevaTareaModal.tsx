@@ -45,12 +45,11 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
   const onCerrarRef = useRef(onCerrar);
   onCerrarRef.current = onCerrar;
   const tituloRef = useRef<HTMLInputElement>(null);
-  // Mientras está cerrada, el foco es del elemento que luego la abrirá.
-  if (!abierta && typeof document !== "undefined") origenFoco.current = document.activeElement as HTMLElement | null;
 
   // Foco: recuerda quién abrió la ventana y lo devuelve al cerrar; Escape cierra.
   useEffect(() => {
     if (!abierta) return;
+    origenFoco.current = document.activeElement as HTMLElement | null;
     tituloRef.current?.focus();
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !guardandoRef.current) onCerrarRef.current();
