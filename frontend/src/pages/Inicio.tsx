@@ -42,6 +42,7 @@ import ModalEditarRegistro from "../components/ModalEditarRegistro";
 import GaleriaCita from "../components/GaleriaCita";
 import EditarDetalles from "../components/EditarDetalles";
 import Loading from "../components/Loading";
+import TareasDelDia from "../components/TareasDelDia";
 import ModalConfirm from "../components/ModalConfirm";
 import FormatearNumero from "../components/FormatearNumero";
 
@@ -1007,6 +1008,8 @@ export default function Inicio() {
         </div>
 
         <div className="mt-3 flex-1 space-y-4 overflow-y-auto pr-0 xl:min-h-0 xl:pr-2">
+          <TareasDelDia dia={selectedDay} />
+
           {/* ───────────────── SECCIÓN: TAREAS PROGRAMADAS RECURRENTES ───────────────── */}
           {tareasProgramadasDelDia.length > 0 && (
             <div className="space-y-2">
