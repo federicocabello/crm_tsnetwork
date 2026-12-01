@@ -60,7 +60,6 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
       document.removeEventListener("keydown", alTeclear);
       origenFoco.current?.focus?.();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abierta]);
 
   // Al abrir: reinicia el formulario y carga a quién se puede asignar.
