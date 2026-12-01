@@ -43,3 +43,19 @@ find "$DEST" -maxdepth 1 -type f \( -name 'db-*' -o -name 'uploads-*' -o -name '
 find "$DEST" -maxdepth 1 -type f -name '*.part' -delete
 
 echo "backup ok: $SQL $(du -h "$SQL" | cut -f1), $UP $(du -h "$UP" | cut -f1)"
+
+# Off-site copy to Google Drive (rclone remote "gdrive", scope drive.file).
+# Skipped if the remote is not configured; a failed upload keeps the local copy
+# and exits 3 so systemd marks the run as failed.
+REMOTE="${CRM_BACKUP_REMOTE:-gdrive:Backups-CRM}"
+if command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -qx "${REMOTE%%:*}:"; then
+  if rclone copy "$DEST" "$REMOTE" --include "*-$STAMP.*" --retries 3 \
+     && rclone delete "$REMOTE" --min-age "$((KEEP_DAYS + 1))d" --include "db-*" --include "uploads-*" --include "sha256-*"; then
+    echo "drive ok: $REMOTE"
+  else
+    echo "drive FAILED: local copy kept in $DEST" >&2
+    exit 3
+  fi
+else
+  echo "drive skipped: rclone remote not configured"
+fi
