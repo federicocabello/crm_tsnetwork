@@ -360,15 +360,15 @@ expect 10 "quitar permiso a superadmin" 400
 if [[ "$C11" == 200 && "$NU" =~ ^[0-9]+$ ]] && (( NU >= 2 )); then pass 11 "asignables del tecnico: 200 con $NU usuario(s)"
 else bad 11 "asignables del tecnico" "HTTP $C11, usuarios=$NU"; fi
 
-# 12) cliente con cita: sin telefono/direccion se derivan de la ultima cita; telefono invalido -> 400
+# 12) cliente con cita: sin telefono/direccion se derivan de la ultima cita; idcliente + telefono valido -> 400 con "toman del cliente" (regla 3FN)
 req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke contacto de cita\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA}"
 C12A="$CODE"; TEL="$(pj 'd["tarea"]["telefono"]')"; DIR="$(pj 'd["tarea"]["direccion"]')"
-req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke tel malo\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA,\"telefono\":\"abc\"}"
-C12B="$CODE"
-if [[ "$C12A" == 201 && "$TEL" == 5551234567 && "$DIR" == "CALLE SMOKE 1" && "$C12B" == 400 ]]; then
-  pass 12 "tarea con cliente toma telefono y direccion de la cita; telefono invalido -> 400"
+req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke tel malo\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA,\"telefono\":\"5559999999\"}"
+C12B="$CODE"; M12="$(pj "'toman del cliente' in d['error']")"
+if [[ "$C12A" == 201 && "$TEL" == 5551234567 && "$DIR" == "CALLE SMOKE 1" && "$C12B" == 400 && "$M12" == True ]]; then
+  pass 12 "tarea con cliente toma telefono y direccion de la cita; idcliente + telefono -> 400 (regla 3FN)"
 else
-  bad 12 "contacto derivado de la ultima cita" "POST $C12A telefono='$TEL' direccion='$DIR'; telefono invalido -> $C12B"
+  bad 12 "contacto derivado de la ultima cita" "POST $C12A telefono='$TEL' direccion='$DIR'; idcliente+telefono -> $C12B, mensaje 3FN=$M12"
 fi
 
 # ---------------------------------------------------------------- 6. resultado
