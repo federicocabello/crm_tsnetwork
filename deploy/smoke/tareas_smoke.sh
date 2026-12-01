@@ -36,16 +36,25 @@ MADMIN=""
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 
+# kill solo si /proc/<pid>/cmdline contiene "crm-smoke" (evita matar un PID reutilizado o de produccion)
+safe_kill() { # pid [senal]
+  local pid="$1" sig="${2:-TERM}"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  kill -0 "$pid" 2>/dev/null || return 0
+  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'crm-smoke' || return 0
+  kill "-$sig" "$pid" 2>/dev/null || true
+}
+
 stop_all() {
-  if [[ -f "$BASE/g.pid" ]]; then kill "$(cat "$BASE/g.pid" 2>/dev/null)" 2>/dev/null || true; fi
-  if [[ -S "$SOCK" && -n "$MADMIN" ]]; then "$MADMIN" -S "$SOCK" shutdown 2>/dev/null || true; fi
+  if [[ -f "$BASE/g.pid" ]]; then safe_kill "$(cat "$BASE/g.pid" 2>/dev/null)" TERM; fi
+  if [[ -S "$SOCK" && -n "$MADMIN" ]]; then "$MADMIN" --no-defaults -S "$SOCK" shutdown 2>/dev/null || true; fi
   if [[ -f "$T/p.pid" ]]; then
     local p; p="$(cat "$T/p.pid" 2>/dev/null || true)"
     if [[ -n "$p" ]]; then
       for _ in $(seq 1 20); do kill -0 "$p" 2>/dev/null || break; sleep 0.5; done
-      kill "$p" 2>/dev/null || true
+      safe_kill "$p" TERM
       sleep 1
-      kill -9 "$p" 2>/dev/null || true
+      safe_kill "$p" KILL
     fi
   fi
 }
@@ -53,6 +62,8 @@ stop_all() {
 cleanup() {
   local rc=$?
   set +e
+  # codigo 1 = alguna comprobacion fallo; cualquier otro aborto es error de preparacion (2)
+  if [[ $rc -ne 0 && $FAILS -eq 0 ]]; then rc=2; fi
   if [[ "$KEEP" == 1 && "$SETUP_DONE" == 1 ]]; then
     echo
     echo "--keep: entorno temporal LEVANTADO (no es produccion)."
@@ -60,14 +71,13 @@ cleanup() {
     echo "  MariaDB:      127.0.0.1:$DB_PORT_TMP  socket $SOCK  (pid en $T/p.pid)"
     echo "  Credenciales: $BASE/credentials  (solo root, chmod 600)"
     echo "  Para detener y borrar todo:"
-    echo "    kill \$(cat $BASE/g.pid); $MADMIN -S $SOCK shutdown; rm -rf /var/tmp/crm-smoke*"
+    echo "    kill \$(cat $BASE/g.pid); $MADMIN --no-defaults -S $SOCK shutdown; rm -rf /var/tmp/crm-smoke*"
   else
     stop_all
     rm -rf /var/tmp/crm-smoke*
   fi
   exit $rc
 }
-trap cleanup EXIT
 
 # ---------------------------------------------------------------- comprobaciones previas
 [[ $EUID -eq 0 ]] || die "ejecutar como root"
@@ -76,46 +86,50 @@ SRC="$(cd "$SRC" && pwd)"
 [[ -x "$PY" && -x "$GUNICORN" ]] || die "no encuentro el venv de produccion en $VENV"
 
 MARIADBD="$(command -v mariadbd || command -v mysqld || true)"
-MCLIENT="$(command -v mariadb || command -v mysql || true)"
+MCLIENT_BIN="$(command -v mariadb || command -v mysql || true)"
 MADMIN="$(command -v mariadb-admin || command -v mysqladmin || true)"
 MINSTALL="$(command -v mariadb-install-db || command -v mysql_install_db || true)"
-[[ -n "$MARIADBD" && -n "$MCLIENT" && -n "$MADMIN" && -n "$MINSTALL" ]] || die "faltan binarios de MariaDB"
+[[ -n "$MARIADBD" && -n "$MCLIENT_BIN" && -n "$MADMIN" && -n "$MINSTALL" ]] || die "faltan binarios de MariaDB"
 
 DUMP="$(ls -t "$BACKUPS"/db-*.sql.gz 2>/dev/null | head -n 1 || true)"
 [[ -n "$DUMP" && -s "$DUMP" ]] || die "no hay copia en $BACKUPS/db-*.sql.gz"
 
+command -v ss >/dev/null 2>&1 || die "falta el comando ss (iproute2)"
+mc() { "$MCLIENT_BIN" --no-defaults "$@"; }
 port_busy() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 if port_busy "$DB_PORT_TMP"; then die "el puerto $DB_PORT_TMP ya esta en uso"; fi
 if port_busy "$API_PORT"; then die "el puerto $API_PORT ya esta en uso"; fi
-[[ ! -e "$BASE" ]] || die "$BASE ya existe (borre /var/tmp/crm-smoke* si es un resto de una corrida anterior)"
 
 # ---------------------------------------------------------------- 1. mariadbd temporal
 umask 077
+# reclamo atomico de $BASE: si existe (otra corrida o --keep previo) se aborta SIN limpiar nada
+mkdir "$BASE" 2>/dev/null || die "$BASE ya existe (otra corrida activa o resto; detengala y borre /var/tmp/crm-smoke* a mano)"
+trap cleanup EXIT
 mkdir -p "$T" "$BASE/uploads"
 chmod 755 "$BASE"
 chown mysql:mysql "$T"
 echo ">> iniciando mariadbd temporal con la copia $(basename "$DUMP")"
-"$MINSTALL" --user=mysql --datadir="$T/data" --auth-root-authentication-method=socket >"$T/install.log" 2>&1 \
+"$MINSTALL" --no-defaults --basedir=/usr --user=mysql --datadir="$T/data" --auth-root-authentication-method=socket >"$T/install.log" 2>&1 \
   || { tail -n 20 "$T/install.log" >&2; die "fallo mariadb-install-db"; }
-setsid nohup "$MARIADBD" --user=mysql --datadir="$T/data" --socket="$SOCK" --pid-file="$T/p.pid" \
+setsid nohup "$MARIADBD" --no-defaults --basedir=/usr --skip-log-bin --skip-name-resolve --user=mysql --datadir="$T/data" --socket="$SOCK" --pid-file="$T/p.pid" \
   --log-error="$T/err.log" --bind-address=127.0.0.1 --port="$DB_PORT_TMP" \
   --innodb-buffer-pool-size=64M --max-connections=30 >/dev/null 2>&1 &
 for _ in $(seq 1 60); do
-  if [[ -S "$SOCK" ]] && "$MCLIENT" -S "$SOCK" -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+  if [[ -S "$SOCK" ]] && mc -S "$SOCK" -e 'SELECT 1' >/dev/null 2>&1; then break; fi
   sleep 1
 done
-"$MCLIENT" -S "$SOCK" -e 'SELECT 1' >/dev/null 2>&1 || { tail -n 20 "$T/err.log" >&2; die "mariadbd temporal no arranco"; }
+mc -S "$SOCK" -e 'SELECT 1' >/dev/null 2>&1 || { tail -n 20 "$T/err.log" >&2; die "mariadbd temporal no arranco"; }
 
-sql() { "$MCLIENT" -S "$SOCK" -N -B "$DBNAME" "$@"; }
+sql() { mc -S "$SOCK" -N -B "$DBNAME" "$@"; }
 
-"$MCLIENT" -S "$SOCK" -e "CREATE DATABASE \`$DBNAME\` DEFAULT CHARACTER SET utf8mb4"
+mc -S "$SOCK" -e "CREATE DATABASE \`$DBNAME\` DEFAULT CHARACTER SET utf8mb4"
 echo ">> cargando la copia en la base temporal"
-gunzip -c "$DUMP" | "$MCLIENT" -S "$SOCK" "$DBNAME" || die "fallo la carga de la copia"
+gunzip -c "$DUMP" | mc -S "$SOCK" "$DBNAME" || die "fallo la carga de la copia"
 
 # usuario de BD para la app (contrasena aleatoria, solo vive en este script y en el .env temporal)
 DBUSER=smoke_app
 DBPASS="$(openssl rand -hex 16)"
-"$MCLIENT" -S "$SOCK" <<SQL
+mc -S "$SOCK" <<SQL
 CREATE USER '$DBUSER'@'127.0.0.1' IDENTIFIED BY '$DBPASS';
 CREATE USER '$DBUSER'@'localhost' IDENTIFIED BY '$DBPASS';
 GRANT ALL ON \`$DBNAME\`.* TO '$DBUSER'@'127.0.0.1';
@@ -280,8 +294,10 @@ req GET /api/mis-tareas "$TOK_TEC"
 C7B="$CODE"
 TIENE="$(pj "any(t['id'] == $T1 for t in d['tareas'])")"
 NCITAS="$(pj "len(d['citas'])")"
-if [[ "$C7A" == 403 && "$C7B" == 200 && "$TIENE" == True && "$NCITAS" =~ ^[0-9]+$ ]] \
-   && { [[ "$CITA_OK" == 0 ]] || (( NCITAS >= 1 )); }; then
+if [[ "$CITA_OK" == 0 ]]; then
+  echo "WARN cita no sembrada: no se puede verificar que mis-tareas devuelva citas"
+  bad 7 "tecnico /api/tareas y /api/mis-tareas" "cita de prueba no sembrada (GET tareas $C7A, mis-tareas $C7B, tarea=$TIENE, citas=$NCITAS)"
+elif [[ "$C7A" == 403 && "$C7B" == 200 && "$TIENE" == True && "$NCITAS" =~ ^[0-9]+$ ]] && (( NCITAS >= 1 )); then
   pass 7 "tecnico: /api/tareas 403; /api/mis-tareas 200 con su tarea y $NCITAS cita(s)"
 else
   bad 7 "tecnico /api/tareas y /api/mis-tareas" "GET tareas $C7A, mis-tareas $C7B, tarea=$TIENE, citas=$NCITAS (cita sembrada=$CITA_OK)"
