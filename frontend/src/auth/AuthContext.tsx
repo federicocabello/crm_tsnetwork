@@ -9,6 +9,9 @@ type AuthState = {
   isLoading: boolean;
   login: (user: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Permisos del usuario actual (null mientras cargan o si no hay sesión). */
+  permisos: Record<string, boolean> | null;
+  permisosCargando: boolean;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -46,6 +49,27 @@ function getUserFromToken(token: string): AuthUser | null {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Se guarda junto al id de usuario: si cambia la sesión, los permisos viejos se descartan.
+  const [permisosState, setPermisosState] = useState<{ userId: string; permisos: Record<string, boolean> } | null>(null);
+  const userId = user?.id ?? null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    (async () => {
+      let permisos: Record<string, boolean> = {};
+      try {
+        const r = await api<{ permisos: Record<string, boolean> }>("/api/permisos/mios");
+        permisos = r?.permisos ?? {};
+      } catch {
+        permisos = {}; // 403 o error de red: sin permisos
+      }
+      if (active) setPermisosState({ userId, permisos });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     let active = true;
@@ -112,7 +136,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }
 
-  const value = useMemo(() => ({ user, isLoading, login, logout }), [user, isLoading]);
+  const permisos = permisosState && permisosState.userId === userId ? permisosState.permisos : null;
+  const permisosCargando = userId !== null && permisos === null;
+
+  const value = useMemo(
+    () => ({ user, isLoading, login, logout, permisos, permisosCargando }),
+    [user, isLoading, permisos, permisosCargando],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
