@@ -188,18 +188,19 @@ INSERT INTO auth (id, \`user\`, \`password\`, fullname, rol, habilitado) VALUES
   ($ID_SUP,   'smoke_super', '$H_SUP',   'Smoke Superadmin', 'superadmin',    1);
 SQL
 
-# cita de prueba para el tecnico (mejor esfuerzo: el esquema de citas puede exigir columnas extra)
-CITA_OK=0
-if sql >/dev/null 2>&1 <<SQL
-SET SESSION sql_mode='';
-INSERT INTO citas (cliente, asignado, estado, dia, hora, eliminado)
-SELECT (SELECT MIN(id) FROM clientes), $ID_TEC,
-       (SELECT MIN(id) FROM citas_estados WHERE id <> 9), CURDATE(), '10:00:00', 0
-FROM DUAL WHERE EXISTS (SELECT 1 FROM clientes);
+# cliente y cita de prueba para el tecnico (filas validas segun el esquema real); un fallo aborta la preparacion
+CID_CITA="$(sql <<SQL
+INSERT INTO clientes (nombre, fecha, agente) VALUES ('SMOKE CLIENTE CITA', NOW(), $ID_ADMIN);
+SET @cid = LAST_INSERT_ID();
+INSERT INTO citas (cliente, dia, hora, creador, tipo, estado, asignado, notas, telefono, domicilio)
+SELECT @cid, CURDATE(), '10:00:00', $ID_ADMIN, 'internet', MIN(id), $ID_TEC, '', '5551234567', 'CALLE SMOKE 1'
+FROM citas_estados WHERE id <> 9;
+SELECT @cid;
 SQL
-then
-  if [[ "$(sql -e "SELECT COUNT(*) FROM citas WHERE asignado=$ID_TEC")" -ge 1 ]]; then CITA_OK=1; fi
-fi
+)" || die "no pude sembrar el cliente/cita de prueba (ver error de MariaDB arriba)"
+[[ "$CID_CITA" =~ ^[1-9][0-9]*$ ]] || die "cliente de prueba para la cita no creado"
+[[ "$(sql -e "SELECT COUNT(*) FROM citas WHERE asignado=$ID_TEC AND cliente=$CID_CITA")" -ge 1 ]] || die "la cita de prueba no se inserto (citas_estados sin id distinto de 9?)"
+CITA_OK=1
 
 # ---------------------------------------------------------------- 3. gunicorn
 echo ">> arrancando gunicorn en $API"
@@ -325,9 +326,8 @@ if [[ "$CODE" == 200 && "$CE" == True ]]; then pass 8 "admin marca tarea hecha, 
 else bad 8 "admin marca tarea hecha" "HTTP $CODE, completada_en no nulo=$CE"; fi
 
 # 9) tarea con cliente borrado (cliente null) y tarea sin fecha (fecha_limite null) en GET /api/tareas
-CID="$(sql 2>/dev/null <<SQL | tail -n 1 || true
-SET SESSION sql_mode='';
-INSERT INTO clientes (nombre) VALUES ('Smoke Cliente Temporal');
+CID="$(sql <<SQL | tail -n 1 || true
+INSERT INTO clientes (nombre, fecha, agente) VALUES ('Smoke Cliente Temporal', NOW(), $ID_ADMIN);
 SELECT LAST_INSERT_ID();
 SQL
 )"
@@ -359,6 +359,17 @@ expect 10 "quitar permiso a superadmin" 400
 # 11) smoke_tec: GET /api/tareas/asignables -> 200 y contiene usuarios (medido en el paso anterior al check 3)
 if [[ "$C11" == 200 && "$NU" =~ ^[0-9]+$ ]] && (( NU >= 2 )); then pass 11 "asignables del tecnico: 200 con $NU usuario(s)"
 else bad 11 "asignables del tecnico" "HTTP $C11, usuarios=$NU"; fi
+
+# 12) cliente con cita: sin telefono/direccion se derivan de la ultima cita; telefono invalido -> 400
+req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke contacto de cita\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA}"
+C12A="$CODE"; TEL="$(pj 'd["tarea"]["telefono"]')"; DIR="$(pj 'd["tarea"]["direccion"]')"
+req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke tel malo\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA,\"telefono\":\"abc\"}"
+C12B="$CODE"
+if [[ "$C12A" == 201 && "$TEL" == 5551234567 && "$DIR" == "CALLE SMOKE 1" && "$C12B" == 400 ]]; then
+  pass 12 "tarea con cliente toma telefono y direccion de la cita; telefono invalido -> 400"
+else
+  bad 12 "contacto derivado de la ultima cita" "POST $C12A telefono='$TEL' direccion='$DIR'; telefono invalido -> $C12B"
+fi
 
 # ---------------------------------------------------------------- 6. resultado
 echo
