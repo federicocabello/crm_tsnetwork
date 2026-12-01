@@ -1,0 +1,23 @@
+[Unit]
+Description=TS Network CRM production backend
+After=network.target mariadb.service
+[Service]
+Type=simple
+User=crm-backend
+Group=crm-backend
+WorkingDirectory=/home/crm_tsnetwork/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=FLASK_DEBUG=0
+Environment=HOME=/var/lib/crm-backend
+ExecStart=/home/crm_tsnetwork/backend/venv/bin/gunicorn --bind 0.0.0.0:5000 --workers 2 --threads 2 --timeout 120 --graceful-timeout 30 --max-requests 1000 --max-requests-jitter 100 --access-logfile - --error-logfile - crm_wsgi:application
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/crm_tsnetwork/backend/uploads /home/crm_tsnetwork/frontend/uploads /var/lib/crm-backend
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+[Install]
+WantedBy=multi-user.target
