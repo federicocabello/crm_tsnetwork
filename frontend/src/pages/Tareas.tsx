@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Plus, Repeat2, Search, X } from "lucide-react";
 import { api } from "../lib/api";
@@ -50,6 +50,7 @@ export default function Tareas() {
   const [nueva, setNueva] = useState(false);
   const [porCancelar, setPorCancelar] = useState<Tarea | null>(null);
 
+  const seq = useRef(0);
   const acceso = puede("tareas.acceso");
 
   // Espera breve al escribir en el buscador.
@@ -62,21 +63,27 @@ export default function Tareas() {
     if (!acceso) return;
     api<{ usuarios: Asignable[] }>("/api/tareas/asignables")
       .then((d) => setPersonas(d.usuarios ?? []))
-      .catch(() => setPersonas([]));
+      .catch((err) => {
+        setPersonas([]);
+        setError(err instanceof Error ? err.message : "No se pudo cargar la lista de personas");
+      });
   }, [acceso]);
 
   const cargar = useCallback(async () => {
     const params = new URLSearchParams({ estado });
     if (persona) params.set("asignado", persona);
     if (q) params.set("q", q);
+    const mio = ++seq.current;
     try {
       const d = await api<{ tareas: Tarea[] }>(`/api/tareas?${params.toString()}`);
+      if (mio !== seq.current) return;
       setTareas(d.tareas ?? []);
       setError("");
     } catch (err) {
+      if (mio !== seq.current) return;
       setError(err instanceof Error ? err.message : "No se pudieron cargar las tareas");
     } finally {
-      setCargandoLista(false);
+      if (mio === seq.current) setCargandoLista(false);
     }
   }, [estado, persona, q]);
 
@@ -108,7 +115,7 @@ export default function Tareas() {
       { clave: "hoy", titulo: "Hoy", items: g.hoy, alerta: false },
       { clave: "proximas", titulo: "Próximos días", items: [...g.manana, ...g.proximas], alerta: false },
       { clave: "sin", titulo: "Sin fecha", items: g.sinFecha, alerta: false },
-      { clave: "hechas", titulo: "Hechas recientes", items: cerradas, alerta: false },
+      { clave: "hechas", titulo: "Cerradas recientes", items: cerradas, alerta: false },
     ].filter((x) => x.items.length > 0);
   }, [tareas]);
 

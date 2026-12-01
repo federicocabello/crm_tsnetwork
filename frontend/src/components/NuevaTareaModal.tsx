@@ -38,6 +38,25 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
   const seq = useRef(0);
+  const origenFoco = useRef<HTMLElement | null>(null);
+  const mousedownEnFondo = useRef(false);
+  const guardandoRef = useRef(false);
+  guardandoRef.current = guardando;
+
+  // Foco: recuerda quién abrió la ventana y lo devuelve al cerrar; Escape cierra.
+  useEffect(() => {
+    if (!abierta) return;
+    origenFoco.current = document.activeElement as HTMLElement | null;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !guardandoRef.current) onCerrar();
+    };
+    document.addEventListener("keydown", alTeclear);
+    return () => {
+      document.removeEventListener("keydown", alTeclear);
+      origenFoco.current?.focus?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierta]);
 
   // Al abrir: reinicia el formulario y carga a quién se puede asignar.
   useEffect(() => {
@@ -143,7 +162,15 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
   };
 
   return (
-    <div className="modal-overlay" onMouseDown={(e) => e.target === e.currentTarget && !guardando && onCerrar()}>
+    <div
+      className="modal-overlay"
+      onMouseDown={(e) => {
+        mousedownEnFondo.current = e.target === e.currentTarget;
+      }}
+      onMouseUp={(e) => {
+        if (mousedownEnFondo.current && e.target === e.currentTarget && !guardando) onCerrar();
+        mousedownEnFondo.current = false;
+      }}>
       <form
         onSubmit={guardar}
         role="dialog"
