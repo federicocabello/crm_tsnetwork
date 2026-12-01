@@ -22,6 +22,7 @@ import Loading from "../components/Loading";
 import ConfiguracionCitas from "./ConfiguracionCitas";
 import ConfiguracionPagos from "./ConfiguracionPagos";
 import UsuarioArchivos from "../components/UsuarioArchivos";
+import PermisosUsuario from "../components/PermisosUsuario";
 import type { EstadoCita } from "../types/configuracion";
 import { getToken } from "../lib/api";
 
@@ -117,6 +118,7 @@ export default function Users() {
   const [loading, setLoading] = useState<boolean>(true);
   const [citasEstados, setCitasEstados] = useState<EstadoCita[]>([]);
   const [usuarioArchivosAbierto, setUsuarioArchivosAbierto] = useState(false);
+  const [permisosUsuarioId, setPermisosUsuarioId] = useState<number | null>(null);
   const [usuarioSeleccionado, setUsuarioSeleccionado] = useState<{ id: number, fullname: string } | null>(null);
 
   // Reclutamiento States
@@ -517,6 +519,14 @@ export default function Users() {
                             </button>
                             <button
                               type="button"
+                              className="btn-secondary min-h-8 px-2.5 text-xs"
+                              aria-label={`Permisos de ${user.fullname}`}
+                              onClick={() => setPermisosUsuarioId(Number(user.id))}
+                            >
+                              Permisos
+                            </button>
+                            <button
+                              type="button"
                               title="Archivos del usuario"
                               aria-label={`Archivos de ${user.fullname}`}
                               className="btn-icon text-[var(--primary)]"
@@ -874,6 +884,10 @@ export default function Users() {
       )}
         </main>
       </div>
+
+      {permisosUsuarioId !== null && (
+        <PermisosUsuario idusuario={permisosUsuarioId} onCerrar={() => setPermisosUsuarioId(null)} />
+      )}
 
       {usuarioArchivosAbierto && usuarioSeleccionado && (
         <UsuarioArchivos

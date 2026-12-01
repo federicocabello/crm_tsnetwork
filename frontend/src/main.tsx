@@ -22,6 +22,7 @@ import Pagos from "./pages/PagosFacturacion";
 import Registros from "./pages/Registros";
 import MisTareasTecnico from "./pages/MisTareasTecnico";
 import TareasResumen from "./pages/TareasResumen";
+import Tareas from "./pages/Tareas";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
@@ -123,7 +124,16 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
               </ProtectedRoute>
             }
           />
-          <Route path="/tareas" element={<Navigate to="/registros" replace />} />
+          <Route
+            path="/tareas"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <Tareas />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/tareas-programadas"
             element={

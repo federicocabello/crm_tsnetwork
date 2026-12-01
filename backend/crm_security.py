@@ -3,7 +3,7 @@ import hmac
 import json
 from pathlib import Path
 import re
-from flask import g,jsonify,make_response,request,send_file
+from flask import current_app,g,jsonify,make_response,request,send_file
 from flask_jwt_extended import get_jwt_identity,set_access_cookies,unset_jwt_cookies,verify_jwt_in_request
 from werkzeug.security import generate_password_hash,check_password_hash
 
@@ -29,8 +29,15 @@ def without_passwords(value):
  if isinstance(value,list):return [without_passwords(x) for x in value]
  return value
 
+def es_solo_lectura(user_row):
+ ids=set()
+ ids_file=current_app.config.get('CRM_READONLY_IDS_FILE')
+ if ids_file and Path(ids_file).is_file():ids=set(json.loads(Path(ids_file).read_text()).get('ids',[]))
+ return str(user_row.get('user','')).casefold()=='hermes-camaras' or user_row['id'] in ids
+
 def install_security(app,mysql,frontend_index,bootstrap_file,readonly_ids_file):
  app.config.update(JWT_TOKEN_LOCATION=['headers','cookies'],JWT_ACCESS_COOKIE_NAME='crm_access',JWT_COOKIE_SECURE=True,JWT_COOKIE_SAMESITE='Lax',JWT_COOKIE_CSRF_PROTECT=True)
+ app.config['CRM_READONLY_IDS_FILE']=str(readonly_ids_file)
  jwt=app.extensions['flask-jwt-extended']
  # Bad signature or malformed token defaults to 422, which the frontend does not treat as an expired session.
  @jwt.invalid_token_loader
@@ -57,12 +64,10 @@ def install_security(app,mysql,frontend_index,bootstrap_file,readonly_ids_file):
   user=current_user()
   if not user or not bool(user.get('habilitado')):return jsonify({'error':'Usuario no autorizado o deshabilitado'}),401
   g.crm_current_user=public_user(user)
-  ids=set()
-  if Path(readonly_ids_file).is_file():ids=set(json.loads(Path(readonly_ids_file).read_text()).get('ids',[]))
-  readonly=str(user.get('user','')).casefold()=='hermes-camaras' or user['id'] in ids
+  readonly=es_solo_lectura(user)
   if readonly and path!='/api/session-cookie':
    if request.method not in ['GET','HEAD'] or not any(re.fullmatch(pattern,path) for pattern in READ_PATHS):return jsonify({'error':'Cuenta de consulta: operacion no permitida'}),403
-  if path in ADMIN_PATHS and user.get('rol') not in ['administrador','superadmin']:return jsonify({'error':'Se requiere permiso de administrador'}),403
+  if (path in ADMIN_PATHS or path.startswith('/api/configuracion/permisos/')) and user.get('rol') not in ['administrador','superadmin']:return jsonify({'error':'Se requiere permiso de administrador'}),403
   return None
 
  @app.route('/api/session-cookie',methods=['POST','DELETE'])
