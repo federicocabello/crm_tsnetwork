@@ -217,7 +217,7 @@ def registrar_rutas(app, mysql):
         try:
             if not usuario:
                 return jsonify({"error": "Usuario no autorizado"}), 401
-            if not permisos.get("tareas.acceso"):
+            if not (permisos.get("tareas.crear") or permisos.get("tareas.acceso")):
                 return jsonify({"error": "No tiene acceso al módulo de tareas"}), 403
             cursor.execute(
                 "SELECT id, `user`, fullname, rol, habilitado FROM auth "
@@ -228,6 +228,7 @@ def registrar_rutas(app, mysql):
                  "rol": str(u["rol"] or "").strip().lower()}
                 for u in cursor.fetchall()
                 if asignable(u, es_solo_lectura(u))
+                and (permisos.get("tareas.asignar") or u["id"] == usuario["id"])
             ]
             return jsonify({"usuarios": usuarios})
         finally:
