@@ -14,7 +14,7 @@ CATALOGO = [
             {"clave": "tareas.editar_todas", "titulo": "Editar o cancelar tareas de otros",
              "descripcion": "Editar o cancelar tareas que son de otras personas"},
             {"clave": "tareas.plantillas", "titulo": "Recurrentes",
-             "descripcion": "Crear, editar y desactivar tareas recurrentes"},
+             "descripcion": "Crear, editar y desactivar recurrentes (se aplicará en la próxima entrega)"},
         ],
     }
 ]

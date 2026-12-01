@@ -133,11 +133,13 @@ def puede_editar(yo_id, tarea, cambios, permisos):
     return None
 
 
-def aplicar_estado(cambios, yo_id, ahora):
+def aplicar_estado(cambios, yo_id, ahora, estado_actual=None):
     res = dict(cambios)
     if "estado" not in res:
         return res
     if res["estado"] == "hecha":
+        if estado_actual == "hecha":
+            return res  # ya estaba hecha: conserva completada_en/completada_por originales
         res["completada_en"] = ahora
         res["completada_por"] = yo_id
     else:

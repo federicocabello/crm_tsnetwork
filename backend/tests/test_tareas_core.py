@@ -103,6 +103,16 @@ def test_aplicar_estado():
     assert r["completada_en"] is None and r["completada_por"] is None
 
 
+def test_aplicar_estado_hecha_sobre_hecha_conserva_completada():
+    ahora = datetime(2026, 12, 1, 10, 0)
+    r = aplicar_estado({"estado": "hecha", "titulo": "x"}, 5, ahora, "hecha")
+    assert "completada_en" not in r and "completada_por" not in r
+    r = aplicar_estado({"estado": "hecha"}, 5, ahora, "pendiente")
+    assert r["completada_en"] == ahora and r["completada_por"] == 5
+    r = aplicar_estado({"estado": "pendiente"}, 5, ahora, "hecha")
+    assert r["completada_en"] is None
+
+
 def test_contacto_con_cliente_se_anula():
     from tareas_core import normalizar_contacto
     res, err = normalizar_contacto({"idcliente": 5, "telefono": "", "direccion": ""}, {})

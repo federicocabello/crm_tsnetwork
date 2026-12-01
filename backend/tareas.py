@@ -275,6 +275,7 @@ def registrar_rutas(app, mysql):
                   AND citas.estado <> 9
                   AND COALESCE(citas.eliminado, 0) = 0
                 ORDER BY citas.dia DESC, citas.hora DESC
+                LIMIT 500
                 """,
                 (yo,),
             )
@@ -369,7 +370,9 @@ def registrar_rutas(app, mysql):
             limpio, error = normalizar_contacto(limpio, actual)
             if error:
                 return jsonify({"error": error}), 400
-            cambios = aplicar_estado(limpio, yo, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            cambios = aplicar_estado(
+                limpio, yo, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), actual.get("estado")
+            )
             campos = [c for c in _COLUMNAS_EDITABLES if c in cambios]
             if campos:
                 sets = ", ".join(f"{c} = %s" for c in campos)

@@ -67,7 +67,7 @@ def install_security(app,mysql,frontend_index,bootstrap_file,readonly_ids_file):
   readonly=es_solo_lectura(user)
   if readonly and path!='/api/session-cookie':
    if request.method not in ['GET','HEAD'] or not any(re.fullmatch(pattern,path) for pattern in READ_PATHS):return jsonify({'error':'Cuenta de consulta: operacion no permitida'}),403
-  if path in ADMIN_PATHS and user.get('rol') not in ['administrador','superadmin']:return jsonify({'error':'Se requiere permiso de administrador'}),403
+  if (path in ADMIN_PATHS or path.startswith('/api/configuracion/permisos/')) and user.get('rol') not in ['administrador','superadmin']:return jsonify({'error':'Se requiere permiso de administrador'}),403
   return None
 
  @app.route('/api/session-cookie',methods=['POST','DELETE'])
