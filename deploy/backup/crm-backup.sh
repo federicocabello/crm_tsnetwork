@@ -48,14 +48,24 @@ echo "backup ok: $SQL $(du -h "$SQL" | cut -f1), $UP $(du -h "$UP" | cut -f1)"
 # Skipped if the remote is not configured; a failed upload keeps the local copy
 # and exits 3 so systemd marks the run as failed.
 REMOTE="${CRM_BACKUP_REMOTE:-gdrive:Backups-CRM}"
-if command -v rclone >/dev/null && rclone listremotes 2>/dev/null | grep -qx "${REMOTE%%:*}:"; then
-  if rclone copy "$DEST" "$REMOTE" --include "*-$STAMP.*" --retries 3 \
-     && rclone delete "$REMOTE" --min-age "$((KEEP_DAYS + 1))d" --include "db-*" --include "uploads-*" --include "sha256-*"; then
-    echo "drive ok: $REMOTE"
-  else
-    echo "drive FAILED: local copy kept in $DEST" >&2
+export RCLONE_CONFIG=/root/.config/rclone/rclone.conf
+REMOTES="$(rclone listremotes 2>/dev/null || true)"
+if command -v rclone >/dev/null && grep -qx "${REMOTE%%:*}:" <<<"$REMOTES"; then
+  # Copy every backup still kept locally (already-uploaded files are skipped),
+  # so days missed by a failed upload are backfilled on the next run.
+  if ! rclone copy "$DEST" "$REMOTE" --include "db-*" --include "uploads-*" --include "sha256-*" --retries 3; then
+    echo "drive upload FAILED: local copy kept in $DEST" >&2
     exit 3
   fi
+  if ! rclone delete "$REMOTE" --min-age "$((KEEP_DAYS + 1))d" --drive-use-trash=false \
+       --include "db-*" --include "uploads-*" --include "sha256-*"; then
+    echo "drive cleanup FAILED (upload was ok)" >&2
+    exit 3
+  fi
+  echo "drive ok: $REMOTE"
+elif [ -f "$RCLONE_CONFIG" ]; then
+  echo "drive FAILED: $RCLONE_CONFIG exists but remote ${REMOTE%%:*} is missing" >&2
+  exit 3
 else
   echo "drive skipped: rclone remote not configured"
 fi
