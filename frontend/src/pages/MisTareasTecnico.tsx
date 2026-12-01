@@ -102,7 +102,7 @@ function datosItem(i: Item) {
 
 export default function MisTareasTecnico() {
   const { user } = useAuth();
-  const { puede } = usePermisos();
+  const { puede, cargando: permisosCargando } = usePermisos();
   const navigate = useNavigate();
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [citas, setCitas] = useState<Cita[]>([]);
@@ -354,7 +354,7 @@ export default function MisTareasTecnico() {
 
           <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
             <span className="text-xs font-extrabold text-[var(--text-muted)]">{user?.fullname}</span>
-            {puede("tareas.crear") && (
+            {!permisosCargando && puede("tareas.crear") && (
               <button type="button" onClick={() => setNueva(true)} className="btn-primary min-h-11">
                 <Plus className="h-4 w-4" />
                 Nueva tarea
@@ -458,7 +458,7 @@ export default function MisTareasTecnico() {
         abierta={nueva}
         onCerrar={() => setNueva(false)}
         onCreada={() => void cargar()}
-        asignadoFijo={user?.id ? Number(user.id) : undefined}
+        asignadoFijo={puede("tareas.asignar") || !user?.id ? undefined : Number(user.id)}
       />
     </div>
   );
