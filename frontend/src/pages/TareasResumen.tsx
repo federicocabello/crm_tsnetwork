@@ -1,5 +1,6 @@
 import { authFetch } from "../lib/api";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   CalendarDays,
   Camera,
@@ -305,7 +306,10 @@ export default function TareasResumen() {
                   Vista resumida
                 </span>
               </div>
-              <h1 className="mt-1 text-2xl font-black">Tareas</h1>
+              <Link to="/tareas" className="mt-1 inline-block text-xs font-bold text-orange-300 hover:underline">
+                ← Tareas
+              </Link>
+              <h1 className="text-2xl font-black">Calendario</h1>
               <p className="mt-1 text-sm text-[var(--text-3)]">
                 Citas de clientes y actividades recurrentes.
               </p>

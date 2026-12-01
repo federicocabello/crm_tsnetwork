@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router-dom";
 import type { Role } from "../types/auth";
 import { useAuth } from "../auth/AuthContext";
+import { usePermisos } from "../lib/permisos";
 import type { LucideIcon } from "lucide-react";
 import {
   Home,
@@ -20,6 +21,7 @@ type NavItem = {
   path: string;
   icon: LucideIcon;
   roles: Role[];
+  permiso?: string;
 };
 
 const NAV: NavItem[] = [
@@ -29,14 +31,15 @@ const NAV: NavItem[] = [
   { label: "Inventario", path: "/inventario", icon: Package, roles: ["administrador", "superadmin"] },
   { label: "Pagos", path: "/pagos", icon: CircleDollarSign, roles: ["administrador", "superadmin", "moderador", "usuario"] },
   { label: "Registros", path: "/registros", icon: ListTodo, roles: ["invitado", "usuario", "moderador", "administrador", "superadmin", "tecnico"] },
-  { label: "Tareas", path: "/tareas-programadas", icon: CalendarClock, roles: ["usuario", "moderador", "administrador", "superadmin"] },
+  { label: "Tareas", path: "/tareas", icon: CalendarClock, roles: ["invitado", "usuario", "moderador", "administrador", "superadmin", "tecnico"], permiso: "tareas.acceso" },
   { label: "Configuraci\u00f3n", path: "/configuracion", icon: Settings, roles: ["administrador", "superadmin"] },
 ];
 
 export default function Sidebar() {
   const { user } = useAuth();
   const role: Role = user?.rol ?? "invitado";
-  const items = NAV.filter((item) => item.roles.includes(role));
+  const { puede } = usePermisos();
+  const items = NAV.filter((item) => item.roles.includes(role) && (!item.permiso || puede(item.permiso)));
   const puedeVerInventario = role === "administrador" || role === "superadmin";
   const apiUrl = import.meta.env.VITE_API_BASE_URL || "";
   const [cantidadStockBajo, setCantidadStockBajo] = useState(0);
