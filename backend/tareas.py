@@ -8,6 +8,7 @@ from permisos import asegurar_tabla_permisos, permisos_de, usuario_sesion
 from tareas_core import (
     aplicar_estado,
     asignable,
+    normalizar_contacto,
     puede_crear,
     puede_editar,
     validar_tarea,
@@ -30,8 +31,16 @@ _SELECT = """
         t.notas AS notas,
         t.idcliente AS idcliente,
         c.nombre AS cliente,
-        t.telefono AS telefono,
-        t.direccion AS direccion,
+        CASE WHEN t.idcliente IS NULL THEN t.telefono ELSE (
+            SELECT ci.telefono FROM citas ci
+            WHERE ci.cliente = t.idcliente AND COALESCE(ci.eliminado, 0) = 0
+            ORDER BY ci.dia DESC, ci.hora DESC, ci.id DESC LIMIT 1
+        ) END AS telefono,
+        CASE WHEN t.idcliente IS NULL THEN t.direccion ELSE (
+            SELECT ci.domicilio FROM citas ci
+            WHERE ci.cliente = t.idcliente AND COALESCE(ci.eliminado, 0) = 0
+            ORDER BY ci.dia DESC, ci.hora DESC, ci.id DESC LIMIT 1
+        ) END AS direccion,
         t.categoria AS categoria,
         t.prioridad AS prioridad,
         t.estado AS estado,
@@ -116,20 +125,6 @@ def _asignable_id(cursor, idusuario):
     )
     destino = cursor.fetchone()
     return bool(destino) and asignable(destino, es_solo_lectura(destino))
-
-
-def _contacto_ultima_cita(cursor, idcliente):
-    cursor.execute(
-        """
-        SELECT telefono, domicilio
-        FROM citas
-        WHERE cliente = %s AND COALESCE(eliminado, 0) = 0
-        ORDER BY dia DESC, hora DESC, id DESC
-        LIMIT 1
-        """,
-        (int(idcliente),),
-    )
-    return cursor.fetchone()
 
 
 def _cliente_existe(cursor, idcliente):
@@ -308,17 +303,12 @@ def registrar_rutas(app, mysql):
             if not _asignable_id(cursor, limpio["asignado"]):
                 return jsonify({"error": "El usuario indicado no se puede asignar"}), 400
 
+            limpio, error = normalizar_contacto(limpio, {})
+            if error:
+                return jsonify({"error": error}), 400
             idcliente = limpio.get("idcliente")
-            if idcliente is not None:
-                if not _cliente_existe(cursor, idcliente):
-                    return jsonify({"error": "Cliente inválido"}), 400
-                if not limpio.get("telefono") or not limpio.get("direccion"):
-                    cita = _contacto_ultima_cita(cursor, idcliente)
-                    if cita:
-                        if not limpio.get("telefono"):
-                            limpio["telefono"] = str(cita.get("telefono") or "").strip()[:50]
-                        if not limpio.get("direccion"):
-                            limpio["direccion"] = str(cita.get("domicilio") or "").strip()[:255]
+            if idcliente is not None and not _cliente_existe(cursor, idcliente):
+                return jsonify({"error": "Cliente inválido"}), 400
 
             cursor.execute(
                 """
@@ -376,6 +366,9 @@ def registrar_rutas(app, mysql):
             if limpio.get("idcliente") is not None and not _cliente_existe(cursor, limpio["idcliente"]):
                 return jsonify({"error": "Cliente inválido"}), 400
 
+            limpio, error = normalizar_contacto(limpio, actual)
+            if error:
+                return jsonify({"error": error}), 400
             cambios = aplicar_estado(limpio, yo, datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             campos = [c for c in _COLUMNAS_EDITABLES if c in cambios]
             if campos:

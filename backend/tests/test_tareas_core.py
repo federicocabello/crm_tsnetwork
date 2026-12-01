@@ -101,3 +101,33 @@ def test_aplicar_estado():
     assert r["completada_en"] == ahora and r["completada_por"] == 5
     r = aplicar_estado({"estado": "pendiente"}, 5, ahora)
     assert r["completada_en"] is None and r["completada_por"] is None
+
+
+def test_contacto_con_cliente_se_anula():
+    from tareas_core import normalizar_contacto
+    res, err = normalizar_contacto({"idcliente": 5, "telefono": "", "direccion": ""}, {})
+    assert err is None
+    assert res["telefono"] is None and res["direccion"] is None
+
+
+def test_contacto_con_cliente_rechaza_texto():
+    from tareas_core import MSG_CONTACTO_CLIENTE, normalizar_contacto
+    _, err = normalizar_contacto({"idcliente": 5, "telefono": "809"}, {})
+    assert err == MSG_CONTACTO_CLIENTE
+    _, err = normalizar_contacto({"direccion": "Calle 1"}, {"idcliente": 5})
+    assert err == MSG_CONTACTO_CLIENTE
+
+
+def test_contacto_asignar_cliente_limpia_propio():
+    from tareas_core import normalizar_contacto
+    res, err = normalizar_contacto({"idcliente": 5}, {"idcliente": None, "telefono": "809"})
+    assert err is None
+    assert res["telefono"] is None and res["direccion"] is None
+
+
+def test_contacto_sin_cliente_se_conserva():
+    from tareas_core import normalizar_contacto
+    res, err = normalizar_contacto({"telefono": "809"}, {"idcliente": None})
+    assert err is None and res == {"telefono": "809"}
+    res, err = normalizar_contacto({"idcliente": None, "titulo": "x"}, {"idcliente": 5})
+    assert err is None and res == {"idcliente": None, "titulo": "x"}

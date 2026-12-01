@@ -144,3 +144,18 @@ def aplicar_estado(cambios, yo_id, ahora):
         res["completada_en"] = None
         res["completada_por"] = None
     return res
+
+
+MSG_CONTACTO_CLIENTE = "El teléfono y la dirección se toman del cliente"
+
+
+def normalizar_contacto(cambios, actual):
+    """3FN: con idcliente final, telefono/direccion quedan NULL. Devuelve (cambios, error)."""
+    res = dict(cambios)
+    if res.get("idcliente", (actual or {}).get("idcliente")) is None:
+        return res, None
+    if res.get("telefono") or res.get("direccion"):
+        return res, MSG_CONTACTO_CLIENTE
+    res["telefono"] = None
+    res["direccion"] = None
+    return res, None
