@@ -46,6 +46,7 @@ export default function Tareas() {
   const [q, setQ] = useState("");
   const [cargandoLista, setCargandoLista] = useState(true);
   const [error, setError] = useState("");
+  const [errorPersonas, setErrorPersonas] = useState("");
   const [ocupada, setOcupada] = useState<number | null>(null);
   const [nueva, setNueva] = useState(false);
   const [porCancelar, setPorCancelar] = useState<Tarea | null>(null);
@@ -65,7 +66,7 @@ export default function Tareas() {
       .then((d) => setPersonas(d.usuarios ?? []))
       .catch((err) => {
         setPersonas([]);
-        setError(err instanceof Error ? err.message : "No se pudo cargar la lista de personas");
+        setErrorPersonas(err instanceof Error ? err.message : "No se pudo cargar la lista de personas");
       });
   }, [acceso]);
 
@@ -183,6 +184,11 @@ export default function Tareas() {
           </div>
         </div>
 
+        {errorPersonas && (
+          <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">
+            {errorPersonas}
+          </div>
+        )}
         {error && (
           <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-300">
             {error}
