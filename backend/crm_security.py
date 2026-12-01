@@ -31,6 +31,10 @@ def without_passwords(value):
 
 def install_security(app,mysql,frontend_index,bootstrap_file,readonly_ids_file):
  app.config.update(JWT_TOKEN_LOCATION=['headers','cookies'],JWT_ACCESS_COOKIE_NAME='crm_access',JWT_COOKIE_SECURE=True,JWT_COOKIE_SAMESITE='Lax',JWT_COOKIE_CSRF_PROTECT=True)
+ jwt=app.extensions['flask-jwt-extended']
+ # Bad signature or malformed token defaults to 422, which the frontend does not treat as an expired session.
+ @jwt.invalid_token_loader
+ def invalid_token(_reason):return jsonify({'error':'Sesion invalida, vuelve a iniciar sesion'}),401
  def current_user():
   ident=get_jwt_identity()
   if not str(ident).isdigit():return None
