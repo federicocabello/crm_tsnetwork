@@ -100,6 +100,7 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
   useEffect(() => {
     const q = busqueda.trim();
     if (!abierta || cliente || q.length < 2) {
+      seq.current++; // invalida cualquier busqueda en vuelo
       setResultados([]);
       return;
     }
@@ -150,7 +151,8 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
     };
     if (cliente) cuerpo.idcliente = cliente.id;
     else {
-      if (telefono.trim()) cuerpo.telefono = telefono.trim();
+      const tel = telefono.replace(/\D/g, "");
+      if (tel) cuerpo.telefono = tel;
       if (direccion.trim()) cuerpo.direccion = direccion.trim();
     }
     try {
@@ -286,7 +288,7 @@ export default function NuevaTareaModal({ abierta, onCerrar, onCreada, asignadoF
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={etiqueta}>
                 Teléfono (opcional)
-                <input maxLength={50} value={telefono} onChange={(e) => setTelefono(e.target.value)} className="mt-1 w-full" />
+                <input type="tel" inputMode="tel" maxLength={50} value={telefono} onChange={(e) => setTelefono(e.target.value)} className="mt-1 w-full" />
               </label>
               <label className={etiqueta}>
                 Dirección (opcional)

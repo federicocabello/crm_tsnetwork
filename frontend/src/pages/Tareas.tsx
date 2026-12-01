@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Plus, Repeat2, Search, X } from "lucide-react";
+import { useAuth } from "../auth/AuthContext";
 import { api } from "../lib/api";
 import { agruparPorFecha, fechaKey, usePermisos } from "../lib/permisos";
 import Loading from "../components/Loading";
@@ -38,6 +39,9 @@ function accion(t: Tarea): { texto: string; estado: EstadoTarea } {
 
 export default function Tareas() {
   const { puede, cargando } = usePermisos();
+  const { user } = useAuth();
+  // Misma lista que la ruta /tareas-programadas en main.tsx
+  const veProgramadas = !!user && ["usuario", "moderador", "administrador", "superadmin"].includes(user.rol);
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [personas, setPersonas] = useState<Asignable[]>([]);
   const [persona, setPersona] = useState("");
@@ -136,11 +140,13 @@ export default function Tareas() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black">Tareas</h1>
           <div className="flex flex-wrap items-center gap-2">
-            <Link to="/tareas-programadas" className="btn-secondary">
-              <CalendarDays className="h-4 w-4" />
-              Calendario
-            </Link>
-            {puede("tareas.plantillas") && (
+            {veProgramadas && (
+              <Link to="/tareas-programadas" className="btn-secondary">
+                <CalendarDays className="h-4 w-4" />
+                Calendario
+              </Link>
+            )}
+            {veProgramadas && puede("tareas.plantillas") && (
               <Link to="/tareas-programadas" className="btn-secondary">
                 <Repeat2 className="h-4 w-4" />
                 Plantillas

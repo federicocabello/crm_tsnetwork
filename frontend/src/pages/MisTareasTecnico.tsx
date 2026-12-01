@@ -320,7 +320,7 @@ export default function MisTareasTecnico() {
             </a>
           )}
           {digitos && (
-            <a href={`https://wa.me/${digitos}`} target="_blank" rel="noopener noreferrer" className={BOTON_CONTACTO}>
+            <a href={`https://wa.me/${digitos.length === 10 ? `1${digitos}` : digitos}`} target="_blank" rel="noopener noreferrer" className={BOTON_CONTACTO}>
               <MessageCircle className="h-4 w-4 text-orange-500" />
               WhatsApp
             </a>

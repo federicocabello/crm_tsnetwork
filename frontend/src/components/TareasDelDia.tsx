@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ClipboardCheck } from "lucide-react";
+import { useAuth } from "../auth/AuthContext";
 import { api } from "../lib/api";
 import { usePermisos } from "../lib/permisos";
 import type { Prioridad, Tarea } from "../types/tareas";
@@ -17,8 +18,13 @@ const abierta = (t: Tarea) => t.estado === "pendiente" || t.estado === "en_curso
 export default function TareasDelDia({ dia }: { dia: string }) {
   const { puede, cargando } = usePermisos();
   const acceso = puede("tareas.acceso");
+  const { user } = useAuth();
+  const uid = user ? Number(user.id) : null;
+  const editable = (t: Tarea) =>
+    puede("tareas.editar_todas") || (uid !== null && (t.asignado === uid || t.creador === uid));
   const [tareas, setTareas] = useState<Tarea[]>([]);
   const [ocupada, setOcupada] = useState<number | null>(null);
+  const [errorId, setErrorId] = useState<number | null>(null);
   const seq = useRef(0);
 
   const cargar = useCallback(async () => {
@@ -47,11 +53,12 @@ export default function TareasDelDia({ dia }: { dia: string }) {
 
   async function marcarHecha(t: Tarea) {
     setOcupada(t.id);
+    setErrorId(null);
     try {
       await api(`/api/tareas/${t.id}`, { method: "PATCH", body: JSON.stringify({ estado: "hecha" }) });
       await cargar();
     } catch {
-      /* sin banner: la tarea sigue en la lista */
+      setErrorId(t.id); // la tarea sigue en la lista; se avisa en su tarjeta
     } finally {
       setOcupada(null);
     }
@@ -79,7 +86,7 @@ export default function TareasDelDia({ dia }: { dia: string }) {
       {tareas.map((t) => (
         <div
           key={t.id}
-          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-sm"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span
@@ -97,14 +104,21 @@ export default function TareasDelDia({ dia }: { dia: string }) {
               )}
             </div>
           </div>
-          <button
-            type="button"
-            disabled={ocupada === t.id}
-            onClick={() => void marcarHecha(t)}
-            className="shrink-0 rounded-lg bg-green-600 px-3 py-1 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50"
-          >
-            Hecha
-          </button>
+          {editable(t) && (
+            <button
+              type="button"
+              disabled={ocupada === t.id}
+              onClick={() => void marcarHecha(t)}
+              className="shrink-0 rounded-lg bg-green-600 px-3 py-1 text-xs font-bold text-white hover:bg-green-700 disabled:opacity-50"
+            >
+              Hecha
+            </button>
+          )}
+          {errorId === t.id && (
+            <div role="alert" className="basis-full text-xs font-semibold text-red-500">
+              No se pudo marcar como hecha. Intente de nuevo.
+            </div>
+          )}
         </div>
       ))}
     </div>
