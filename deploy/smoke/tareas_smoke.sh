@@ -24,11 +24,13 @@ T="$BASE/db"                 # datadir + socket + pid + log del mariadbd tempora
 COPY="$BASE/backend"
 SOCK="$T/s.sock"
 DB_PORT_TMP=3407
-API_PORT=5055
-API="http://127.0.0.1:$API_PORT"
+GSOCK="$BASE/g.sock"          # gunicorn escucha en un socket unix dentro de $BASE (sin puerto TCP)
+API="http://localhost"
+SVC_USER=crm-backend          # cuenta de servicio sin privilegios (existe en la VM)
 DBNAME=administracion_tsnetwork
 BODY="$BASE/body.json"
 REQ="$BASE/req.json"
+HDR="$BASE/hdr.txt"          # cabecera Authorization (chmod 600): el token nunca va en argv de curl
 
 FAILS=0
 SETUP_DONE=0
@@ -58,9 +60,6 @@ stop_all() {
     for _ in $(seq 1 20); do kill -0 "$g" 2>/dev/null || break; sleep 0.5; done
     safe_kill "$g" KILL
     sleep 0.5
-    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$API_PORT\$"; then
-      echo "WARN: el puerto $API_PORT sigue ocupado tras detener gunicorn" >&2
-    fi
   fi
   if [[ -S "$SOCK" && -n "$MADMIN" ]]; then "$MADMIN" --no-defaults -S "$SOCK" shutdown 2>/dev/null || true; fi
   if [[ -f "$T/p.pid" ]]; then
@@ -82,7 +81,8 @@ cleanup() {
   if [[ "$KEEP" == 1 && "$SETUP_DONE" == 1 ]]; then
     echo
     echo "--keep: entorno temporal LEVANTADO (no es produccion)."
-    echo "  API:          $API   (gunicorn, pid en $BASE/g.pid)"
+    echo "  API:          socket unix $GSOCK   (gunicorn, pid en $BASE/g.pid)"
+    echo "                ej.: curl --unix-socket $GSOCK -X POST -H 'Content-Type: application/json' --data '{}' http://localhost/api/login"
     echo "  MariaDB:      127.0.0.1:$DB_PORT_TMP  socket $SOCK  (pid en $T/p.pid)"
     echo "  Credenciales: $BASE/credentials  (solo root, chmod 600)"
     echo "  Para detener y borrar todo:"
@@ -97,8 +97,19 @@ cleanup() {
 # ---------------------------------------------------------------- comprobaciones previas
 [[ $EUID -eq 0 ]] || die "ejecutar como root"
 [[ -n "$SRC" && -f "$SRC/app.py" && -f "$SRC/crm_wsgi.py" ]] || die "indique la ruta del backend copiado (debe contener app.py y crm_wsgi.py)"
-SRC="$(cd "$SRC" && pwd)"
+SRC="$(cd "$SRC" && pwd -P)"
+case "$SRC" in
+  /home/crm_tsnetwork|/home/crm_tsnetwork/*) die "SRC no puede estar bajo /home/crm_tsnetwork: use una copia limpia del backend (p. ej. git archive/rsync a /var/tmp)" ;;
+esac
 [[ -x "$PY" && -x "$GUNICORN" ]] || die "no encuentro el venv de produccion en $VENV"
+id "$SVC_USER" >/dev/null 2>&1 || die "no existe la cuenta de servicio $SVC_USER"
+# el venv de produccion se ejecuta como root: debe ser de root y no escribible por grupo/otros
+for f in "$VENV" "$VENV/bin" "$PY" "$GUNICORN"; do
+  st="$(stat -L -c '%U %a' "$f" 2>/dev/null || true)"
+  own="${st%% *}"; mode="${st##* }"
+  [[ "$own" == root && "$mode" =~ ^[0-7]+$ ]] || die "$f no es de root ($st): no uso este venv"
+  (( (8#$mode & 8#022) == 0 )) || die "$f es escribible por grupo/otros ($st): no uso este venv"
+done
 
 MARIADBD="$(command -v mariadbd || command -v mysqld || true)"
 MCLIENT_BIN="$(command -v mariadb || command -v mysql || true)"
@@ -113,7 +124,6 @@ command -v ss >/dev/null 2>&1 || die "falta el comando ss (iproute2)"
 mc() { "$MCLIENT_BIN" --no-defaults "$@"; }
 port_busy() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 if port_busy "$DB_PORT_TMP"; then die "el puerto $DB_PORT_TMP ya esta en uso"; fi
-if port_busy "$API_PORT"; then die "el puerto $API_PORT ya esta en uso"; fi
 
 # ---------------------------------------------------------------- 1. mariadbd temporal
 umask 077
@@ -169,11 +179,13 @@ JWT_SECRET_KEY=$JWT
 UPLOADS_DIR=$BASE/uploads
 ENV
 chmod 600 "$COPY/.env"
+# la app corre como cuenta sin privilegios: solo lee su copia y escribe en uploads
+chown -R "$SVC_USER:$SVC_USER" "$COPY" "$BASE/uploads" "$BASE/frontend"
 
 # ---------------------------------------------------------------- 4. usuarios de prueba (antes de arrancar la app)
 PW_ADMIN="$(openssl rand -hex 16)"; PW_TEC="$(openssl rand -hex 16)"
 PW_INV="$(openssl rand -hex 16)";   PW_SUP="$(openssl rand -hex 16)"
-hash_pw() { PW="$1" "$PY" -I -c 'import os; from werkzeug.security import generate_password_hash as g; print(g(os.environ["PW"], method="scrypt"))'; }
+hash_pw() { PW="$1" PYTHONDONTWRITEBYTECODE=1 "$PY" -I -B -c 'import os; from werkzeug.security import generate_password_hash as g; print(g(os.environ["PW"], method="scrypt"))'; }
 H_ADMIN="$(hash_pw "$PW_ADMIN")"; H_TEC="$(hash_pw "$PW_TEC")"
 H_INV="$(hash_pw "$PW_INV")";     H_SUP="$(hash_pw "$PW_SUP")"
 
@@ -203,39 +215,62 @@ SQL
 CITA_OK=1
 
 # ---------------------------------------------------------------- 3. gunicorn
-echo ">> arrancando gunicorn en $API"
+echo ">> arrancando gunicorn en el socket $GSOCK como $SVC_USER"
 (
   cd "$COPY"
   export DB_HOST=127.0.0.1 DB_PORT="$DB_PORT_TMP" DB_USER="$DBUSER" DB_PASSWORD="$DBPASS" DB_NAME="$DBNAME"
   export JWT_SECRET_KEY="$JWT" UPLOADS_DIR="$BASE/uploads" PYTHONDONTWRITEBYTECODE=1
-  setsid nohup "$GUNICORN" --chdir "$COPY" --bind "127.0.0.1:$API_PORT" --workers 1 \
-    --pid "$BASE/g.pid" --error-logfile "$BASE/g.log" crm_wsgi:application >/dev/null 2>&1 &
+  setsid nohup "$PY" -I -B "$GUNICORN" --chdir "$COPY" --bind "unix:$GSOCK" --workers 1 \
+    --user "$SVC_USER" --group "$SVC_USER" --pid "$BASE/g.pid" --error-logfile "$BASE/g.log" crm_wsgi:application >/dev/null 2>&1 &
 )
 UP=0
 for _ in $(seq 1 60); do
-  c="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 -X POST -H 'Content-Type: application/json' --data '{}' "$API/api/login" || true)"
+  c="$(curl -s --unix-socket "$GSOCK" -o /dev/null -w '%{http_code}' --max-time 3 -X POST -H 'Content-Type: application/json' --data '{}' "$API/api/login" || true)"
   if [[ "$c" == 400 ]]; then UP=1; break; fi
   sleep 1
 done
 [[ "$UP" == 1 ]] || { tail -n 30 "$BASE/g.log" 2>/dev/null >&2 || true; die "gunicorn no respondio"; }
+chmod 644 "$BASE/g.pid" 2>/dev/null || true
 
 # ---------------------------------------------------------------- helpers HTTP / JSON
 CODE=000
-pj() { "$PY" -I -c 'import sys, json
+# pj MODO args... : lee $BODY y recorre rutas FIJAS (argv separados); nunca evalua texto de la respuesta.
+#   get k1 k2..        valor (True/False/None/texto)       len k1 k2..      longitud
+#   nonnull k1 k2..    True si el valor no es null         contains K SUB   True si SUB esta en d[K]
+#   hasid LISTA ID     True si algun elemento tiene id==ID
+#   fieldnull LISTA ID F1 [F2..]  True si el elemento con id==ID tiene todos esos campos null
+pj() { PYTHONDONTWRITEBYTECODE=1 "$PY" -I -B -c 'import sys, json
+def walk(d, ks):
+    for k in ks:
+        d = d[int(k)] if isinstance(d, list) else d[k]
+    return d
 try:
     d = json.load(open(sys.argv[1]))
-    print(eval(sys.argv[2]))
+    m, a = sys.argv[2], sys.argv[3:]
+    if m == "get": r = walk(d, a)
+    elif m == "len": r = len(walk(d, a))
+    elif m == "nonnull": r = walk(d, a) is not None
+    elif m == "contains": r = a[1] in d[a[0]]
+    elif m == "hasid": r = any(t["id"] == int(a[1]) for t in d[a[0]])
+    elif m == "fieldnull":
+        t = [t for t in d[a[0]] if t["id"] == int(a[1])][0]
+        r = all(t[f] is None for f in a[2:])
+    else: raise ValueError(m)
+    print(r)
 except Exception:
-    print("ERR")' "$BODY" "$1"; }
+    print("ERR")' "$BODY" "$@"; }
+
+isid() { [[ "${1:-}" =~ ^[0-9]+$ ]]; }
 
 # req METHOD RUTA TOKEN [JSON]  -> deja CODE y $BODY
 req() {
   local m="$1" p="$2" t="${3:-}" d="${4:-}"
-  local a=(-s -o "$BODY" -w '%{http_code}' -X "$m" --max-time 20 -H 'Content-Type: application/json')
-  if [[ -n "$t" ]]; then a+=(-H "Authorization: Bearer $t"); fi
+  local a=(-s --unix-socket "$GSOCK" -o "$BODY" -w '%{http_code}' -X "$m" --max-time 20 -H 'Content-Type: application/json')
+  if [[ -n "$t" ]]; then printf 'Authorization: Bearer %s\n' "$t" > "$HDR"; chmod 600 "$HDR"; a+=(-H "@$HDR"); fi
   if [[ -n "$d" ]]; then printf '%s' "$d" > "$REQ"; a+=(--data-binary "@$REQ"); fi
   CODE="$(curl "${a[@]}" "$API$p" || true)"
   if [[ -z "$CODE" ]]; then CODE=000; fi
+  rm -f "$HDR"
 }
 
 login() { # usuario contrasena -> imprime el token (nunca la contrasena)
@@ -243,12 +278,12 @@ login() { # usuario contrasena -> imprime el token (nunca la contrasena)
   body="$(U="$1" PW="$2" "$PY" -I -c 'import os, json; print(json.dumps({"user": os.environ["U"], "password": os.environ["PW"]}))')"
   req POST /api/login "" "$body"
   [[ "$CODE" == 200 ]] || die "login de $1 fallo (HTTP $CODE)"
-  pj 'd["access_token"]'
+  pj get access_token
 }
 
 pass() { echo "OK $1 $2"; }
 bad()  { echo "FAIL $1 $2 (got $3)"; FAILS=$((FAILS+1)); }
-errmsg() { local e; e="$(pj 'str(d.get("error"))')"; echo "${e:0:100}"; }
+errmsg() { local e; e="$(pj get error)"; e="$(printf '%s' "${e:0:100}" | tr -cd '[:print:]')"; echo "$e"; }
 expect() { # n desc codigo_esperado
   if [[ "$CODE" == "$3" ]]; then pass "$1" "$2"; else bad "$1" "$2" "HTTP $CODE, esperado $3: $(errmsg)"; fi
 }
@@ -269,7 +304,8 @@ echo ">> entorno listo; ejecutando comprobaciones"
 # 1) el tecnico crea una tarea para si mismo -> 201
 req POST /api/tareas "$TOK_TEC" "{\"titulo\":\"smoke tec propia\",\"asignado\":$ID_TEC}"
 expect 1 "tecnico crea tarea para si mismo" 201
-T1="$(pj 'd["tarea"]["id"]')"
+T1="$(pj get tarea id)"
+if ! isid "$T1"; then bad 1 "id de tarea no numerico en la respuesta" "?"; T1=""; fi
 
 # 2) el tecnico crea una tarea para el admin -> 201
 req POST /api/tareas "$TOK_TEC" "{\"titulo\":\"smoke tec a admin\",\"asignado\":$ID_ADMIN}"
@@ -277,11 +313,12 @@ expect 2 "tecnico crea tarea para el admin" 201
 
 # tarea del admin, creada por el admin (la usa el check 4)
 req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke admin propia\",\"asignado\":$ID_ADMIN}"
-TADM="$(pj 'd["tarea"]["id"]')"
+TADM="$(pj get tarea id)"
+isid "$TADM" || TADM=""
 
 # 11 (se ejecuta aqui, con tareas.asignar aun activo) asignables del tecnico: varios usuarios
 req GET /api/tareas/asignables "$TOK_TEC"
-NU="$(pj "len(d['usuarios'])")"
+NU="$(pj len usuarios)"
 C11="$CODE"
 
 # 3) el admin quita tareas.asignar al tecnico -> 200; luego el tecnico ya no puede asignar al admin -> 403
@@ -292,8 +329,11 @@ if [[ "$C3A" == 200 && "$CODE" == 403 ]]; then pass 3 "quitar tareas.asignar (20
 else bad 3 "quitar tareas.asignar y luego crear para el admin" "PUT $C3A ($E3A), POST $CODE ($(errmsg))"; fi
 
 # 4) el tecnico hace PATCH sobre una tarea del admin que no creo -> 403
-req PATCH "/api/tareas/$TADM" "$TOK_TEC" '{"titulo":"smoke intento ajeno"}'
-expect 4 "tecnico no puede editar tarea ajena del admin" 403
+if [[ -z "$TADM" ]]; then bad 4 "tecnico no puede editar tarea ajena del admin" "no se obtuvo un id numerico de la tarea del admin"
+else
+  req PATCH "/api/tareas/$TADM" "$TOK_TEC" '{"titulo":"smoke intento ajeno"}'
+  expect 4 "tecnico no puede editar tarea ajena del admin" 403
+fi
 
 # 5) asignar a smoke_inv -> 400 (el admin si tiene permiso, asi se llega a la validacion del destino)
 req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke a invitado\",\"asignado\":$ID_INV}"
@@ -308,8 +348,8 @@ req GET /api/tareas "$TOK_TEC"
 C7A="$CODE"
 req GET /api/mis-tareas "$TOK_TEC"
 C7B="$CODE"
-TIENE="$(pj "any(t['id'] == $T1 for t in d['tareas'])")"
-NCITAS="$(pj "len(d['citas'])")"
+if [[ -n "$T1" ]]; then TIENE="$(pj hasid tareas "$T1")"; else TIENE="sin-id"; fi
+NCITAS="$(pj len citas)"
 if [[ "$CITA_OK" == 0 ]]; then
   echo "WARN cita no sembrada: no se puede verificar que mis-tareas devuelva citas"
   bad 7 "tecnico /api/tareas y /api/mis-tareas" "cita de prueba no sembrada (GET tareas $C7A, mis-tareas $C7B, tarea=$TIENE, citas=$NCITAS)"
@@ -320,10 +360,13 @@ else
 fi
 
 # 8) el admin marca una tarea como hecha -> completada_en deja de ser null
-req PATCH "/api/tareas/$T1" "$TOK_ADMIN" '{"estado":"hecha"}'
-CE="$(pj 'd["tarea"]["completada_en"] is not None')"
-if [[ "$CODE" == 200 && "$CE" == True ]]; then pass 8 "admin marca tarea hecha, completada_en no nulo"
-else bad 8 "admin marca tarea hecha" "HTTP $CODE, completada_en no nulo=$CE"; fi
+if [[ -z "$T1" ]]; then bad 8 "admin marca tarea hecha" "no se obtuvo un id numerico de la tarea"
+else
+  req PATCH "/api/tareas/$T1" "$TOK_ADMIN" '{"estado":"hecha"}'
+  CE="$(pj nonnull tarea completada_en)"
+  if [[ "$CODE" == 200 && "$CE" == True ]]; then pass 8 "admin marca tarea hecha, completada_en no nulo"
+  else bad 8 "admin marca tarea hecha" "HTTP $CODE, completada_en no nulo=$CE"; fi
+fi
 
 # 9) tarea con cliente borrado (cliente null) y tarea sin fecha (fecha_limite null) en GET /api/tareas
 CID="$(sql <<SQL | tail -n 1 || true
@@ -333,13 +376,16 @@ SQL
 )"
 if [[ "$CID" =~ ^[1-9][0-9]*$ ]]; then
   req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke cliente borrado\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID,\"fecha_limite\":\"2099-01-01\"}"
-  C9A="$CODE"; T9A="$(pj 'd["tarea"]["id"]')"; N9A="$(pj 'd["tarea"]["cliente"]')"
+  C9A="$CODE"; T9A="$(pj get tarea id)"; N9A="$(pj get tarea cliente)"
   req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke sin fecha\",\"asignado\":$ID_ADMIN}"
-  C9B="$CODE"; T9B="$(pj 'd["tarea"]["id"]')"
-  if sql -e "DELETE FROM clientes WHERE id=$CID" >/dev/null 2>&1; then
+  C9B="$CODE"; T9B="$(pj get tarea id)"
+  if ! isid "$T9A" || ! isid "$T9B"; then
+    sql -e "DELETE FROM clientes WHERE id=$CID" >/dev/null 2>&1 || true
+    bad 9 "cliente borrado / sin fecha en listado" "id de tarea no numerico en la respuesta (creaciones $C9A/$C9B)"
+  elif sql -e "DELETE FROM clientes WHERE id=$CID" >/dev/null 2>&1; then
     req GET "/api/tareas?estado=todas" "$TOK_ADMIN"
-    A="$(pj "[t for t in d['tareas'] if t['id'] == $T9A][0]['cliente'] is None and [t for t in d['tareas'] if t['id'] == $T9A][0]['idcliente'] is None")"
-    B="$(pj "[t for t in d['tareas'] if t['id'] == $T9B][0]['fecha_limite'] is None")"
+    A="$(pj fieldnull tareas "$T9A" cliente idcliente)"
+    B="$(pj fieldnull tareas "$T9B" fecha_limite)"
     if [[ "$C9A" == 201 && "$N9A" == "Smoke Cliente Temporal" && "$C9B" == 201 && "$CODE" == 200 && "$A" == True && "$B" == True ]]; then
       pass 9 "tarea con cliente borrado (cliente null) y tarea sin fecha (fecha_limite null) en el listado"
     else
@@ -362,9 +408,9 @@ else bad 11 "asignables del tecnico" "HTTP $C11, usuarios=$NU"; fi
 
 # 12) cliente con cita: sin telefono/direccion se derivan de la ultima cita; idcliente + telefono valido -> 400 con "toman del cliente" (regla 3FN)
 req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke contacto de cita\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA}"
-C12A="$CODE"; TEL="$(pj 'd["tarea"]["telefono"]')"; DIR="$(pj 'd["tarea"]["direccion"]')"
+C12A="$CODE"; TEL="$(pj get tarea telefono)"; DIR="$(pj get tarea direccion)"
 req POST /api/tareas "$TOK_ADMIN" "{\"titulo\":\"smoke tel malo\",\"asignado\":$ID_ADMIN,\"idcliente\":$CID_CITA,\"telefono\":\"5559999999\"}"
-C12B="$CODE"; M12="$(pj "'toman del cliente' in d['error']")"
+C12B="$CODE"; M12="$(pj contains error "toman del cliente")"
 if [[ "$C12A" == 201 && "$TEL" == 5551234567 && "$DIR" == "CALLE SMOKE 1" && "$C12B" == 400 && "$M12" == True ]]; then
   pass 12 "tarea con cliente toma telefono y direccion de la cita; idcliente + telefono -> 400 (regla 3FN)"
 else
