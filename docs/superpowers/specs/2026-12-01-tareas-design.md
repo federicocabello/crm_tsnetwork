@@ -46,8 +46,10 @@ Tabla nueva `tareas` (InnoDB, utf8mb4_unicode_ci), creada con el mismo patrón `
 | `titulo` | VARCHAR(200) NOT NULL | |
 | `notas` | TEXT NULL | |
 | `idcliente` | INT NULL, FK `clientes.id` ON DELETE SET NULL | opcional |
-| `telefono` | VARCHAR(50) NULL | copiado de la última cita del cliente o de la plantilla; para el botón llamar/WhatsApp *(decisión del constructor: las plantillas guardan teléfono y dirección como texto, sin `idcliente`)* |
+| `telefono` | VARCHAR(50) NULL | contacto propio de la tarea, **solo si no tiene cliente** (por ejemplo, las generadas desde plantillas, que guardan el contacto como texto) |
 | `direccion` | VARCHAR(255) NULL | igual, para el botón Maps |
+
+**Normalización (decidido por el dueño, 3FN):** si la tarea tiene `idcliente`, `telefono` y `direccion` quedan en NULL y no se copian. La API los devuelve calculados del cliente al leer (hoy, de su última cita no eliminada, porque `clientes` todavía no tiene teléfono ni dirección; cuando la ficha de cliente los tenga, se leerán de ahí sin tocar `tareas`). Enviar `telefono` o `direccion` junto con un `idcliente` da 400.
 | `categoria` | ENUM('general','internet','camaras') DEFAULT 'general' | igual que las recurrentes |
 | `prioridad` | ENUM('baja','normal','alta') DEFAULT 'normal' | |
 | `estado` | ENUM('pendiente','en_curso','hecha','cancelada') DEFAULT 'pendiente' | |
