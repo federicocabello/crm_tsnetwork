@@ -7,7 +7,14 @@ from permisos_core import CATALOGO, DEFAULTS_POR_ROL, efectivos, validar_cambios
 ROLES_ADMIN = ("administrador", "superadmin")
 
 
+_TABLA_LISTA = False
+
+
 def asegurar_tabla_permisos(mysql):
+    """Crea usuarios_permisos si falta. Idempotente; tras el primer exito no vuelve a tocar la BD."""
+    global _TABLA_LISTA
+    if _TABLA_LISTA:
+        return
     cursor = mysql.connection.cursor()
     try:
         cursor.execute("""
@@ -20,9 +27,10 @@ def asegurar_tabla_permisos(mysql):
                 PRIMARY KEY (idusuario, permiso),
                 CONSTRAINT fk_usuarios_permisos_usuario
                     FOREIGN KEY (idusuario) REFERENCES auth(id) ON DELETE CASCADE
-            )
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
         """)
         mysql.connection.commit()
+        _TABLA_LISTA = True
     finally:
         cursor.close()
 
@@ -40,6 +48,7 @@ def _overrides(cursor, idusuario):
 
 
 def permisos_de(cursor, user_row):
+    """Los llamadores deben invocar antes asegurar_tabla_permisos(mysql)."""
     return efectivos(
         _rol(user_row),
         es_solo_lectura(user_row),
@@ -104,17 +113,10 @@ def _destino(cursor, idusuario):
 
 
 def registrar_rutas(app, mysql):
-    asegurar_tabla_permisos_una_vez = {"hecho": False}
-
-    def asegurar():
-        if not asegurar_tabla_permisos_una_vez["hecho"]:
-            asegurar_tabla_permisos(mysql)
-            asegurar_tabla_permisos_una_vez["hecho"] = True
-
     @app.route("/api/permisos/mios", methods=["GET"])
     @jwt_required()
     def permisos_mios():
-        asegurar()
+        asegurar_tabla_permisos(mysql)
         cursor = mysql.connection.cursor()
         try:
             usuario = usuario_sesion(cursor)
@@ -127,7 +129,7 @@ def registrar_rutas(app, mysql):
     @app.route("/api/configuracion/permisos/<int:idusuario>", methods=["GET", "PUT"])
     @jwt_required()
     def permisos_usuario(idusuario):
-        asegurar()
+        asegurar_tabla_permisos(mysql)
         cursor = mysql.connection.cursor()
         try:
             actual = usuario_sesion(cursor)
