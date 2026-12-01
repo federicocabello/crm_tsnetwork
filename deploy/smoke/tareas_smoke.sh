@@ -41,12 +41,27 @@ safe_kill() { # pid [senal]
   local pid="$1" sig="${2:-TERM}"
   [[ "$pid" =~ ^[0-9]+$ ]] || return 0
   kill -0 "$pid" 2>/dev/null || return 0
-  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'crm-smoke' || return 0
+  # acepta el pid si cmdline, cwd o environ lo atan a este entorno (setproctitle puede reescribir cmdline)
+  local ok=0 cwd
+  tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q 'crm-smoke' && ok=1
+  cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
+  [[ "$cwd" == "$BASE" || "$cwd" == "$BASE"/* ]] && ok=1
+  tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qx "UPLOADS_DIR=$BASE/uploads" && ok=1
+  [[ "$ok" == 1 ]] || return 0
   kill "-$sig" "$pid" 2>/dev/null || true
 }
 
 stop_all() {
-  if [[ -f "$BASE/g.pid" ]]; then safe_kill "$(cat "$BASE/g.pid" 2>/dev/null)" TERM; fi
+  if [[ -f "$BASE/g.pid" ]]; then
+    local g; g="$(cat "$BASE/g.pid" 2>/dev/null || true)"
+    safe_kill "$g" TERM
+    for _ in $(seq 1 20); do kill -0 "$g" 2>/dev/null || break; sleep 0.5; done
+    safe_kill "$g" KILL
+    sleep 0.5
+    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$API_PORT\$"; then
+      echo "WARN: el puerto $API_PORT sigue ocupado tras detener gunicorn" >&2
+    fi
+  fi
   if [[ -S "$SOCK" && -n "$MADMIN" ]]; then "$MADMIN" --no-defaults -S "$SOCK" shutdown 2>/dev/null || true; fi
   if [[ -f "$T/p.pid" ]]; then
     local p; p="$(cat "$T/p.pid" 2>/dev/null || true)"
@@ -71,10 +86,10 @@ cleanup() {
     echo "  MariaDB:      127.0.0.1:$DB_PORT_TMP  socket $SOCK  (pid en $T/p.pid)"
     echo "  Credenciales: $BASE/credentials  (solo root, chmod 600)"
     echo "  Para detener y borrar todo:"
-    echo "    kill \$(cat $BASE/g.pid); $MADMIN --no-defaults -S $SOCK shutdown; rm -rf /var/tmp/crm-smoke*"
+    echo "    kill \$(cat $BASE/g.pid); $MADMIN --no-defaults -S $SOCK shutdown; rm -rf $BASE"
   else
     stop_all
-    rm -rf /var/tmp/crm-smoke*
+    rm -rf "$BASE"
   fi
   exit $rc
 }
