@@ -20,6 +20,7 @@ from tareas_programadas import obtener_ocurrencias as obtener_ocurrencias_tareas
 from tareas_programadas_routes import registrar_rutas as registrar_rutas_tareas_programadas
 from facturacion_routes import registrar_rutas as registrar_rutas_facturacion
 from permisos import registrar_rutas as registrar_rutas_permisos
+from tareas import registrar_rutas as registrar_rutas_tareas
 
 
 PRODUCTOS_SIN_TAXAS = {
@@ -78,6 +79,7 @@ jwt = JWTManager(app)
 mysql = MySQL(app)
 registrar_rutas_tareas_programadas(app, mysql)
 registrar_rutas_permisos(app, mysql)
+registrar_rutas_tareas(app, mysql)
 registrar_rutas_facturacion(app, mysql)
 
 def procesar_sms_optin(mysql_conn, cliente_id, cita_id, hoja_id, tipo, optin_name, optin_phone, optin_service, optin_promo, request_obj):
