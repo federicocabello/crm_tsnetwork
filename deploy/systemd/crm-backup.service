@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily backup of CRM database and uploads
+After=mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/crm-backup.sh
+Nice=10
+IOSchedulingClass=idle
